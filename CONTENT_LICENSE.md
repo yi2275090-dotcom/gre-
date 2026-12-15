@@ -1,5 +1,9 @@
 # 内容授权 / Content license
 
+## GRE 与雅思双词库版本
+
+本项目在 [designfuchen/word-atlas](https://github.com/designfuchen/word-atlas/tree/030b7e2c96b09bab135fb673023156270148fbba) 上加入 GRE 词库、构词说明和同根词关联。改编词库及增补内容按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 共享，含词条中新增的构词字段。来源、修改及其他授权见 [GRE 版说明](GRE版说明.md) 和 [WordNet 许可](public/atlas/gre/WORDNET-LICENSE.txt)。以下为原项目代码和原始素材的授权说明。
+
 ## 代码 / Code
 
 源代码与界面设计采用 [MIT License](LICENSE)。依赖包保留各自授权；Fraunces 字体为 SIL Open Font License 1.1。

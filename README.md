@@ -1,6 +1,6 @@
 # 词光 · GRE 与雅思词根星图
 
-[打开网页版](https://word-atlas-gre-ielts.yi2275090.chatgpt.site/) · [直接进入星图](https://word-atlas-gre-ielts.yi2275090.chatgpt.site/#/atlas?view=galaxy) · [词库与使用说明](GRE版说明.md)
+[打开网页版](https://word-atlas-gre-ielts.yi2275090.chatgpt.site/) · [直接进入星图](https://word-atlas-gre-ielts.yi2275090.chatgpt.site/#/atlas?view=galaxy) · [下载电脑版 ZIP](https://github.com/yi2275090-dotcom/gre-/archive/refs/heads/main.zip) · [词库与使用说明](GRE版说明.md)
 
 在同一个搜索框查 **7,728 个 GRE 词条和 7,298 个雅思词条**。支持输入英文或中文释义，合并后共 12,878 个不同词头。两库都有的单词优先显示当前词库的版本。学习计划、复习进度和收藏按词库分别保存。
 
@@ -13,7 +13,13 @@
 
 ## 在电脑上运行
 
-直接使用上方网页版无需安装。若要从源码启动，安装 Node.js 22 或 24 和 Git，然后运行以下命令。首次下载含完整插画和录音，文件较大。
+1. [下载整个 ZIP](https://github.com/yi2275090-dotcom/gre-/archive/refs/heads/main.zip)，包含完整插画和录音，文件较大。
+2. 完整解压，双击文件夹里的 **词光GRE.html**，用桌面浏览器打开。请保留旁边的 `public` 文件夹。无需安装开发工具。
+3. 手机上推荐直接使用[网页版](https://word-atlas-gre-ielts.yi2275090.chatgpt.site/)。学习进度保存在当前设备的浏览器中。
+
+## 修改源码
+
+安装 Node.js 22 或 24 和 Git，然后运行以下命令。
 
 ```sh
 git clone https://github.com/yi2275090-dotcom/gre-.git word-atlas
@@ -22,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-打开 [本机网页](http://127.0.0.1:5188/)。也可以在安装依赖后运行 `node scripts/portable.mjs`，然后双击项目上一级的「词光GRE.html」。请保留 HTML 与项目目录的相对位置。
+打开 [本机网页](http://127.0.0.1:5188/)。修改源码或词库后，运行 `node scripts/portable.mjs --in-repo` 更新仓库内的「词光GRE.html」。不加参数时，脚本会将网页写到项目上一级，并引用当前目录名。
 
 要制作可分享的离线包，请在项目目录执行 `python scripts/portable_zip.py`（需要 Python 3，Windows 也可使用 `py -3 scripts/portable_zip.py`）。完整解压生成的 `WordAtlas-GRE-IELTS.zip`，用桌面浏览器打开 `WordAtlas/index.html`。接收者无需安装开发工具。
 

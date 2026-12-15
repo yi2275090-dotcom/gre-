@@ -42,5 +42,8 @@ jobs:
       - name: Validate dataset and media
         run: npm run check:atlas
 
+      - name: Verify GRE and IELTS cards and word roots
+        run: node scripts/verify-gre.mjs
+
       - name: Build application
         run: npm run build

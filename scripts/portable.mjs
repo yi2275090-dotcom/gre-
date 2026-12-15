@@ -1,10 +1,15 @@
-// File-based companion to the Vite build for Windows. Keep it next to word-atlas/.
+// Put the standalone page inside a source archive, beside a checkout, or in a shared ZIP.
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 const share = process.argv[2] === "--share";
-const base = share ? "./assets/" : "./" + basename(process.cwd()) + "/public/";
+const inRepo = process.argv[2] === "--in-repo";
+const base = share
+  ? "./assets/"
+  : inRepo
+    ? "./public/"
+    : "./" + basename(process.cwd()) + "/public/";
 // A local package must never inherit its builder's remote media configuration.
 process.env.VITE_ATLAS_BASE_URL = "";
 process.env.VITE_ATLAS_MEDIA_URL = "";
@@ -67,4 +72,9 @@ const html = `<!DOCTYPE html>
 ${share ? '<script src="./assets/catalog.js"></script><script>if(!window.atlasMedia) document.body.insertAdjacentHTML("afterbegin",\'<p style="padding:1em;background:#fff1c9;color:#3c3116">未找到插画和录音。请完整解压压缩包，并确保 index.html 与 assets 文件夹在同一目录。</p>\')</script>' : ""}
 <script>window.atlasFiles=${JSON.stringify(files).replaceAll("<", "\\u003c")}</script>
 <script>${scriptSafe(js)}</script></body></html>`;
-writeFileSync(share ? process.argv[3] : "../词光GRE.html", html);
+const target = share
+  ? process.argv[3]
+  : inRepo
+    ? "词光GRE.html"
+    : "../词光GRE.html";
+writeFileSync(target, html);

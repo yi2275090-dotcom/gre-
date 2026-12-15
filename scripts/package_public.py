@@ -20,12 +20,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOP = {
+    "GRE版说明.md", "词光GRE.html", "README.upstream.md", "README.ja.md", "README.ko.md", "README.zh-TW.md",
     "README.md", "README.en.md", "LICENSE", "CONTENT_LICENSE.md", "CONTRIBUTING.md", "SECURITY.md",
     "CODE_OF_CONDUCT.md", "CITATION.cff", "CHANGELOG.md",
     ".gitignore", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html",
 }
 SCRIPTS = {"check-atlas.mjs", "render-cards.mjs", "record-demo.mjs", "package_public.py", "test_package_public.py"}
-E2E_SCRIPTS = {"smoke.spec.mjs"}
+SCRIPTS.update({"hosted.mjs", "portable.mjs", "portable_zip.py", "verify-gre.mjs"})
+E2E_SCRIPTS = {"smoke.spec.mjs", "catalog.spec.mjs", "galaxy-touch.spec.mjs"}
 ATLAS_SCRIPTS = {"common.py", "gen_text.py", "gen_images.py", "gen_brand.py", "gen_word_audio.py", "gen_sentence_audio.py", "gen_sfx.py", "gen_galaxy_audio.sh", "fix_blocked.py", "build_atlas.py", "build_sfx.py"}
 TEXT = {".ts", ".tsx", ".css", ".svg", ".md", ".json", ".mjs", ".js", ".py", ".html", ".csv", ".yml", ".yaml", ".cff", ".webmanifest", ""}
 PATTERNS = {
@@ -76,8 +78,10 @@ def allowed(rel: Path) -> bool:
             return len(inner) == 2 and rel.suffix in {".webp", ".jpg"}
         if inner[0] == "atlas":
             sub = inner[1:]
-            if sub == ("index.json",):
+            if sub in {("index.json",), ("gre.json",), ("gre", "index.json"), ("gre", "WORDNET-LICENSE.txt")}:
                 return True
+            if len(sub) == 3 and sub[:2] == ("gre", "entries"):
+                return re.fullmatch(r"\d+\.json", sub[2]) is not None
             if len(sub) == 2 and sub[0] == "entries":
                 return re.fullmatch(r"\d+\.json", sub[1]) is not None
             if len(sub) == 2 and sub[0] in {"img", "thumb"}:

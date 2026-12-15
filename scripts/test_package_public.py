@@ -90,6 +90,26 @@ class PackagePublicTests(unittest.TestCase):
     def test_exports_to_new_directory(self):
         self.assert_exported(self.base / "exports" / "new")
 
+    def test_exports_dual_library_and_offline_page(self):
+        included = [
+            "public/atlas/gre/index.json", "public/atlas/gre/entries/12.json",
+            "public/atlas/gre.json", "public/atlas/gre/WORDNET-LICENSE.txt",
+            "scripts/portable.mjs", "scripts/portable_zip.py", "scripts/hosted.mjs",
+            "scripts/verify-gre.mjs", "GRE版说明.md", "词光GRE.html",
+            "e2e/catalog.spec.mjs", "e2e/galaxy-touch.spec.mjs",
+        ]
+        excluded = ["public/atlas/gre/entries/draft.json", "public/atlas/gre/notes.json", ".env"]
+        for name in included + excluded:
+            path = self.project / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("fixture")
+        out = self.base / "export"
+        self.assert_exported(out)
+        for name in included:
+            self.assertTrue((out / name).is_file(), name)
+        for name in excluded:
+            self.assertFalse((out / name).exists(), name)
+
     def test_exports_to_empty_directory(self):
         out = self.base / "empty"
         out.mkdir()
