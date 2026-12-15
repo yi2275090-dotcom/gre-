@@ -4,6 +4,9 @@ import { MEDIA } from "./types";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const ATLAS_BASE = (import.meta.env.VITE_ATLAS_BASE_URL || `${BASE}/atlas`).replace(/\/$/, "");
 const url = (p: string) => `${ATLAS_BASE}/${p}`;
+// Hosted editions may serve the original artwork and recordings from a pinned mirror.
+const MEDIA_BASE = (import.meta.env.VITE_ATLAS_MEDIA_URL || ATLAS_BASE).replace(/\/$/, "");
+const mediaUrl = (p: string) => `${MEDIA_BASE}/${p}`;
 
 function indexByWord(words: WordRef[]) {
   const map = new Map<string, WordRef>();
@@ -26,15 +29,27 @@ interface IndexFile {
   words: IndexRow[];
 }
 
-export async function loadOpenAtlas(): Promise<Atlas> {
-  const res = await fetch(url("index.json"));
-  if (!res.ok) throw new Error(`词库索引加载失败（${res.status}）`);
-  const idx = (await res.json()) as IndexFile;
+// The portable file build supplies JSON locally, without file:// fetch requests.
+declare global {
+  interface Window { atlasFiles?: Record<string, unknown> }
+}
+async function readAtlas<T>(path:string): Promise<T> {
+  const packed = window.atlasFiles?.[path];
+  if (packed) return packed as T;
+  const res = await fetch(url(path));
+  if (!res.ok) throw new Error(`词库加载失败（${res.status}）`);
+  return res.json() as Promise<T>;
+}
+export async function loadOpenAtlas(gre=false): Promise<Atlas> {
+  const dir = gre ? "gre/" : "";
+  const idx = await readAtlas<IndexFile>(dir+"index.json");
   const words: WordRef[] = idx.words.map((r, order) => ({
     id: r[0],
     word: r[1],
     zh: r[2],
     more: r[7] || undefined,
+    art: r[8],
+    split: r[9],
     ipa: r[3],
     cefr: r[4],
     topic: r[5],
@@ -49,11 +64,7 @@ export async function loadOpenAtlas(): Promise<Atlas> {
   const loadChunk = (n: number) => {
     let p = pending.get(n);
     if (!p) {
-      p = fetch(url(`entries/${n}.json`))
-        .then((r) => {
-          if (!r.ok) throw new Error(`词条加载失败（${r.status}）`);
-          return r.json() as Promise<Entry[]>;
-        })
+      p = readAtlas<Entry[]>(dir + `entries/${n}.json`)
         .then((list) => list.forEach((e) => cache.set(e.id, e)))
         .catch((e) => {
           pending.delete(n);
@@ -89,12 +100,12 @@ export async function loadOpenAtlas(): Promise<Atlas> {
     },
     img: (ref, size = "full") =>
       ("media" in ref && typeof ref.media === "number" ? ref.media : (ref as Entry).m) & MEDIA.img
-        ? url(`${size === "thumb" ? "thumb" : "img"}/${ref.id}.webp`)
+        ? mediaUrl(`${size === "thumb" ? "thumb" : "img"}/${byId.get(ref.id)?.art ?? ref.id}.webp`)
         : null,
     audio(ref, kind) {
       const m = "media" in ref && typeof ref.media === "number" ? ref.media : (ref as Entry).m;
       const bit = MEDIA[kind];
-      return m & bit ? url(`audio/${kind}/${ref.id}.mp3`) : null;
+      return m & bit ? mediaUrl(`audio/${kind}/${ref.id}.mp3`) : null;
     },
   };
 }

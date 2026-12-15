@@ -25,7 +25,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAtlas } from "../atlas/context";
+import { LibrarySwitch } from "../ui/LibrarySwitch";
+import { AtlasContext, useAtlas, useCatalog } from "../atlas/context";
 import type { WordRef } from "../atlas/types";
 import {
   AudioPlaylist,
@@ -38,7 +39,7 @@ import { isChinese, matchSense, searchAtlas } from "../lib/search";
 import { cue } from "../lib/sound";
 import { buildSession } from "../store/session";
 import { isMastered } from "../store/srs";
-import { store, useStore } from "../store/store";
+import { store, useBookProgress, useStore } from "../store/store";
 import { Illustration } from "../ui/Illustration";
 import { Speak } from "../ui/Speak";
 import "../styles/lookup.css";
@@ -73,15 +74,31 @@ export function AtlasPage({
   route: Extract<Route, { page: "atlas" }>;
 }) {
   const atlas = useAtlas();
+  const { index, secondary, owner } = useCatalog();
   const progress = useStore((s) => s.progress);
+  const other = useBookProgress(secondary?.id ?? atlas.id);
   const settings = useStore((s) => s.settings);
-  const cards = progress.cards;
   const bookmarks = progress.bookmarks;
-  const known = progress.known;
   const mistakes = progress.mistakes;
   const accent = settings.accent;
   const [q, setQ] = useState(route.q ?? "");
+  // A flight can start from a sheet on an already mounted atlas.
+  useEffect(() => {
+    if (route.q !== undefined) setQ(route.q);
+  }, [route.q, route.view]);
   const deferredQ = useDeferredValue(q);
+  const hasQuery = deferredQ.trim().length > 0;
+  const searchProgress = useMemo(() => {
+    if (!hasQuery || !secondary) return progress;
+    const foreign = (id: string) => !atlas.byId.has(id);
+    return {
+      cards: {...progress.cards,...Object.fromEntries(Object.entries(other.cards).filter(([id])=>foreign(id)))},
+      known: [...(progress.known ?? []), ...(other.known ?? []).filter(foreign)],
+      bookmarks: [...progress.bookmarks, ...other.bookmarks.filter(foreign)],
+      mistakes: [...progress.mistakes, ...other.mistakes.filter(foreign)],
+    };
+  }, [hasQuery, atlas, secondary, other, progress]);
+  const cards = searchProgress.cards;
   const [status, setStatus] = useState<Status>("all");
   const [pickedGalaxyId, setPickedGalaxyId] = useState<string | null>(null);
   const playlistRef = useRef<AudioPlaylist | null>(null);
@@ -131,7 +148,9 @@ export function AtlasPage({
     return out;
   }, [bookmarks, atlas]);
 
-  const knownSet = useMemo(() => new Set(known ?? []), [known]);
+  const knownSet = useMemo(() => new Set(searchProgress.known ?? []), [searchProgress]);
+  const searchSaved = useMemo(() => new Set(searchProgress.bookmarks), [searchProgress]);
+  const searchMistakes = useMemo(() => new Set(searchProgress.mistakes), [searchProgress]);
 
   const validMistakes = useMemo(() => {
     const seen = new Set<string>();
@@ -145,12 +164,11 @@ export function AtlasPage({
     return out;
   }, [mistakes, atlas]);
 
-  const mistakeSet = useMemo(() => new Set(validMistakes), [validMistakes]);
   const mistakeBatch = useMemo(() => validMistakes.slice(0, 30), [validMistakes]);
 
   const list = useMemo(() => {
     const base = deferredQ.trim()
-      ? searchAtlas(atlas, deferredQ, 5000)
+      ? searchAtlas(index, deferredQ, index.count)
       : atlas.words;
     if (view === "galaxy") return base;
     const ti = topic ? atlas.topics.findIndex((t) => t[0] === topic) : -1;
@@ -163,8 +181,8 @@ export function AtlasPage({
       if (status === "new") return !c && !k;
       if (status === "learning") return !!c && !isMastered(c) && !k;
       if (status === "mastered") return isMastered(c) || k;
-      if (status === "saved") return savedSet.has(w.id);
-      if (status === "mistakes") return mistakeSet.has(w.id);
+      if (status === "saved") return searchSaved.has(w.id);
+      if (status === "mistakes") return searchMistakes.has(w.id);
       return true;
     });
   }, [
@@ -176,8 +194,9 @@ export function AtlasPage({
     status,
     cards,
     knownSet,
-    savedSet,
-    mistakeSet,
+    searchSaved,
+    searchMistakes,
+    index,
   ]);
 
   const startMistakesReview = () => {
@@ -199,7 +218,6 @@ export function AtlasPage({
     setPickedGalaxyId(null);
   }, [deferredQ]);
 
-  const hasQuery = deferredQ.trim().length > 0;
   const galaxyMatches = useMemo(
     () => (view === "galaxy" && hasQuery ? list.slice(0, 5) : []),
     [view, hasQuery, list],
@@ -215,14 +233,14 @@ export function AtlasPage({
     (words: WordRef[]): PlaylistTrack[] =>
       words.map((w) => ({
         id: w.id,
-        url: atlas.audio(w, accent),
+        url: index.audio(w, accent),
         text: w.word,
         accent,
         title: w.word,
         artist: [w.zh, atlas.cefr[w.cefr]].filter(Boolean).join(" · "),
-        artwork: atlas.img(w, "thumb"),
+        artwork: index.img(w, "thumb"),
       })),
-    [atlas, accent],
+    [atlas, index, accent],
   );
 
   useEffect(() => {
@@ -238,12 +256,12 @@ export function AtlasPage({
     if (!listenOpen || !pl) return;
     const st = pl.getState();
     const updated = st.tracks
-      .map((t) => atlas.byId.get(t.id))
+      .map((t) => index.byId.get(t.id))
       .filter((w): w is WordRef => !!w);
     if (updated.length > 0) {
       pl.setTracks(buildTracks(updated), st.index);
     }
-  }, [accent, atlas, buildTracks, listenOpen]);
+  }, [accent, index, buildTracks, listenOpen]);
 
   const toggleListenLoop = () => {
     if (listenOpen && playlistRef.current) {
@@ -273,37 +291,37 @@ export function AtlasPage({
       ? (listenState.tracks[listenState.index] ?? null)
       : null;
   const currentRef = currentTrack
-    ? (atlas.byId.get(currentTrack.id) ?? null)
+    ? (index.byId.get(currentTrack.id) ?? null)
     : null;
 
   return (
     <div className={`page atlas ${view === "galaxy" ? "is-galaxy" : ""}`}>
       <header className="atlas-head">
         <div>
-          <p className="eyebrow">图鉴 · {atlas.count.toLocaleString()} 词</p>
+          <div className="library-line"><p className="eyebrow">图鉴 · {atlas.count.toLocaleString()} 词</p><LibrarySwitch/></div>
           <h1 className="display">
             每个词，
             <br className="br-sm" />
             都有一幅画。
           </h1>
           <p className="lede">
-            {atlas.examples.toLocaleString()} 条原创例句 · 英美发音 · 按难度和{" "}
-            {atlas.topics.length} 个雅思话题整理
+            {atlas.examples.toLocaleString()} 组双语例句 · 英美发音 · 按难度和{" "}
+            {atlas.topics.length} 个主题整理
           </p>
         </div>
         <label className="search">
           <Search size={19} />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索单词或中文释义"
+            onChange={(e) => {setQ(e.target.value); if (route.q) go({...route,q:undefined},null,true)}}
+            placeholder={secondary ? "搜索 GRE 和雅思 · 英文或中文" : "搜索单词或中文释义"}
             spellCheck={false}
             autoComplete="off"
           />
           {q && (
             <button
               className="icon-btn"
-              onClick={() => setQ("")}
+              onClick={() => {setQ(""); if(route.q) go({...route,q:undefined},null,true)}}
               aria-label="清空搜索"
             >
               <X size={16} />
@@ -365,9 +383,9 @@ export function AtlasPage({
               {STATUS.map(([k, label]) => {
                 const count =
                   k === "saved"
-                    ? savedSet.size
+                    ? hasQuery ? searchSaved.size : savedSet.size
                     : k === "mistakes"
-                      ? validMistakes.length
+                      ? hasQuery ? searchMistakes.size : validMistakes.length
                       : null;
                 return (
                   <button
@@ -474,7 +492,9 @@ export function AtlasPage({
           <Suspense
             fallback={<div className="galaxy galaxy-full" aria-busy="true" />}
           >
-            <Galaxy mode="full" focus={galaxyFocusId} />
+            <AtlasContext.Provider value={galaxyFocusId ? owner(galaxyFocusId) : atlas}>
+              <Galaxy mode="full" focus={galaxyFocusId} highlight={galaxyFocusId ? [galaxyFocusId] : undefined} />
+            </AtlasContext.Provider>
           </Suspense>
           {hasQuery && (
             <aside className="galaxy-matches" aria-label="星图搜索匹配">
@@ -521,6 +541,7 @@ export function AtlasPage({
                             {w.word}
                           </span>
                           <span className="galaxy-match-zh">
+                            {w.source && <span className="search-book">{w.source}</span>}
                             {glossFor(w, deferredQ)}
                           </span>
                         </button>
@@ -732,7 +753,7 @@ function VirtualGrid({
   knownSet: Set<string>;
   query: string;
 }) {
-  const atlas = useAtlas();
+  const { index } = useCatalog();
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const gap = width < 560 ? 10 : 16;
@@ -774,19 +795,19 @@ function VirtualGrid({
             }
           >
             <Illustration
-              src={atlas.img(w, "thumb")}
+              src={index.img(w, "thumb")}
               word={w.word}
               topic={w.topic}
             />
-            <span className="tile-no">
-              № {String(w.order + 1).padStart(4, "0")}
+            <span className={w.source ? "tile-no tile-source" : "tile-no"}>
+              {w.source || <>{w.art && w.art!==w.id ? "联想 · " : ""}№ {String(w.order + 1).padStart(4, "0")}</>}
             </span>
             <span className="tile-text">
               <span className="tile-word" lang="en">
                 {w.word}
               </span>
-              <span className={`tile-lv lv-${atlas.cefr[w.cefr]}`}>
-                {atlas.cefr[w.cefr]}
+              <span className={`tile-lv lv-${index.cefr[w.cefr]}`}>
+                {index.cefr[w.cefr]}
               </span>
               <span className="tile-zh">{glossFor(w, query)}</span>
             </span>
@@ -811,7 +832,7 @@ function VirtualList({
   knownSet: Set<string>;
   query: string;
 }) {
-  const atlas = useAtlas();
+  const { index } = useCatalog();
   const accent = useStore((s) => s.settings.accent);
   const box = useRef<HTMLDivElement>(null);
   const rowH = 68;
@@ -837,7 +858,7 @@ function VirtualList({
             onKeyDown={(e) => e.key === "Enter" && openWord(w.id)}
           >
             <Illustration
-              src={atlas.img(w, "thumb")}
+              src={index.img(w, "thumb")}
               word={w.word}
               topic={w.topic}
               className="row-art"
@@ -846,10 +867,10 @@ function VirtualList({
               {w.word}
             </span>
             <span className="row-ipa ipa">{w.ipa}</span>
-            <span className="row-zh">{glossFor(w, query)}</span>
+            <span className="row-zh">{w.source && <span className="search-book">{w.source}</span>}{glossFor(w, query)}</span>
             <span className={`row-dot ${dotState}`} />
             <Speak
-              url={atlas.audio(w, accent)}
+              url={index.audio(w, accent)}
               text={w.word}
               accent={accent}
               size="sm"

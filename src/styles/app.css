@@ -1109,6 +1109,7 @@ code {
   text-wrap: pretty;
 }
 .ex-en mark,
+.phrase-context mark,
 .feedback-ex mark,
 .wotd-ex mark {
   background: linear-gradient(transparent 58%, var(--mark) 58%);
@@ -3399,7 +3400,7 @@ code {
     padding: 28px 36px 32px;
   }
   .choice-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -3985,6 +3986,18 @@ a:hover .mark-needle,
   color: rgba(243, 236, 223, 0.45);
   pointer-events: none;
 }
+.galaxy-zoom-touch {
+  display: none;
+}
+@media (pointer: coarse), (hover: none) {
+  .galaxy-zoom-touch { display: inline; }
+  .galaxy-zoom-mouse { display: none; }
+  .galaxy-hint {
+    color: rgba(243, 236, 223, 0.78);
+    letter-spacing: 0.02em;
+  }
+  .galaxy-controls .icon-btn { width: 44px; height: 44px; }
+}
 .galaxy-fallback {
   display: none;
 }
@@ -3993,6 +4006,7 @@ a:hover .mark-needle,
 .galaxy-mini {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 .galaxy-panel {
   position: relative;

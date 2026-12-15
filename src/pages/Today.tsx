@@ -1,5 +1,6 @@
 import { ArrowRight, Flame, Keyboard, RotateCcw, Sparkles } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { LibrarySwitch } from "../ui/LibrarySwitch";
 import { prefetch, useAtlas, useEntry } from "../atlas/context";
 import { go, openWord } from "../lib/router";
 import { cue } from "../lib/sound";
@@ -111,7 +112,7 @@ export function Today({ paused = false }: { paused?: boolean }) {
         <p className="eyebrow">
           {now.getMonth() + 1}月{now.getDate()}日 · 星期{"日一二三四五六"[now.getDay()]}
         </p>
-        <h1 className="display">{greeting(now.getHours())}，探索者。</h1>
+        <div className="library-line"><h1 className="display">{greeting(now.getHours())}，探索者。</h1><LibrarySwitch/></div>
       </header>
 
       <section className={`journey ${total === 0 && !active ? "is-clear" : ""}`}>
@@ -333,7 +334,7 @@ function LevelPath({ onOpenPlacement }: { onOpenPlacement: () => void }) {
   return (
     <section className="panel path-panel">
       <div className="panel-head">
-        <h3 className="eyebrow">学习路线 · 从 A1 到 C2</h3>
+        <h3 className="eyebrow">{atlas.id==="word-atlas-gre"?"GRE":"雅思"} 学习路线 · 六档难度</h3>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <span className="legend">
             <i className="lg-seen" /> 已学 <i className="lg-done" /> 已掌握
@@ -349,7 +350,7 @@ function LevelPath({ onOpenPlacement }: { onOpenPlacement: () => void }) {
           const done = l.mastered / Math.max(1, l.total);
           return (
             <li key={l.name} className={`${i === start ? "is-start" : ""} ${l.seen ? "is-on" : ""}`}>
-              <button onClick={() => go({ page: "atlas", level: l.name })} aria-label={`${l.name} ${NAMES[i]}，已学 ${l.seen} / ${l.total}`}>
+              <button onClick={() => go({ page: "atlas", view: "grid", level: l.name })} aria-label={`${l.name} ${NAMES[i]}，已学 ${l.seen} / ${l.total}`}>
                 <span className="station" style={{ "--seen": seen, "--done": done } as React.CSSProperties}>
                   <b>{l.name}</b>
                 </span>
@@ -378,7 +379,7 @@ function Topics() {
   return (
     <section className="topics-panel">
       <div className="panel-head">
-        <h3 className="eyebrow">按雅思话题探索</h3>
+        <h3 className="eyebrow">按主题探索</h3>
         <button className="link" onClick={() => go({ page: "atlas" })}>
           打开图鉴
         </button>
@@ -386,7 +387,7 @@ function Topics() {
       <ul className="topic-tiles">
         {atlas.topics.map(([key, name], i) => (
           <li key={key}>
-            <button onClick={() => go({ page: "atlas", topic: key })}>
+            <button onClick={() => go({ page: "atlas", view: "grid", topic: key })}>
               <img src={`${BRAND}/topic-${key}.webp`} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
               <span>
                 <b>{name}</b>

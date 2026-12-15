@@ -1,5 +1,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Atlas, Entry } from "./types";
+import { createCatalog } from "./catalog";
+
+export const CatalogContext = createContext<ReturnType<
+  typeof createCatalog
+> | null>(null);
+export function useCatalog() {
+  const catalog = useContext(CatalogContext);
+  const atlas = useAtlas();
+  return catalog ?? createCatalog(atlas);
+}
 
 export const AtlasContext = createContext<Atlas | null>(null);
 
@@ -12,7 +22,9 @@ export function useAtlas() {
 /** Full entry for an id; returns the cached copy synchronously when available. */
 export function useEntry(id: string | null | undefined) {
   const atlas = useAtlas();
-  const [entry, setEntry] = useState<Entry | undefined>(() => (id ? atlas.peek(id) : undefined));
+  const [entry, setEntry] = useState<Entry | undefined>(() =>
+    id ? atlas.peek(id) : undefined,
+  );
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!id) return;

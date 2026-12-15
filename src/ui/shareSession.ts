@@ -4,6 +4,7 @@ import { Rating } from "../store/srs";
 import type { ActiveSession } from "../store/store";
 import { toast } from "./Toast";
 import { shareOrDownloadPng } from "./share";
+import { resolveMedia } from "../lib/portableMedia";
 
 const SERIF =
   '"Fraunces Variable", "Songti SC", "Noto Serif SC", Georgia, serif';
@@ -17,6 +18,7 @@ export const sessionWordCount = (s: ActiveSession) =>
 const load = (src: string) =>
   new Promise<HTMLImageElement | null>((r) => {
     const i = new Image();
+    if (/^https?:/.test(src)) i.crossOrigin = "anonymous";
     i.onload = () => r(i);
     i.onerror = () => r(null);
     i.src = src;
@@ -43,7 +45,7 @@ export async function shareSession(atlas: Atlas, s: ActiveSession) {
     const imgs = await Promise.all(
       refs.map((r) =>
         atlas.img(r, "thumb")
-          ? load(atlas.img(r, "thumb")!)
+          ? resolveMedia(atlas.img(r, "thumb")!).then(load)
           : Promise.resolve(null),
       ),
     );
@@ -103,7 +105,7 @@ export async function shareSession(atlas: Atlas, s: ActiveSession) {
     ctx.fillText("词光 · Word Atlas", pad, H - 58);
     ctx.font = `400 26px ${SANS}`;
     ctx.fillStyle = "#8A8C96";
-    const tag = "一词一画，点亮雅思";
+    const tag = "读懂词根，点亮星图";
     ctx.fillText(tag, W - pad - ctx.measureText(tag).width, H - 60);
     const blob = await new Promise<Blob | null>((r) =>
       c.toBlob(r, "image/png"),

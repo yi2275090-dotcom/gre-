@@ -4,7 +4,7 @@
  * - Hashed assets & media (/assets/*, /atlas/(img|thumb|audio)/*): Cache-First
  * - Same-origin audio Range requests: cached full response -> 206 Partial Content
  */
-const VERSION = "atlas-v2";
+const VERSION = "atlas-gre-v1";
 const PREFIX = "atlas-";
 const SHELL = `${VERSION}-shell`;
 const DATA = `${VERSION}-data`;
@@ -78,14 +78,30 @@ function parseRange(header, size) {
   return { start, end };
 }
 
+// The hosted edition has two public sources for the same upstream commit.
+function originalAsset(url) {
+  return url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/designfuchen\/word-atlas@([a-f0-9]{40})\/public\/atlas\/((?:img|thumb|audio)\/[^?#]+)$/);
+}
+async function fetchAsset(req) {
+  const match = originalAsset(req.url);
+  if (!match) return fetch(req);
+  try {
+    const response = await fetch(req.url, { credentials: "omit" });
+    if (response.ok) return response;
+  } catch {
+    // Retry the identical, revision-pinned original when the mirror is unavailable.
+  }
+  return fetch(`https://raw.githubusercontent.com/designfuchen/word-atlas/${match[1]}/public/atlas/${match[2]}`, { credentials: "omit" });
+}
+
 async function handleAudioRange(event, req, cacheName) {
   const fullReq = new Request(req.url, { method: "GET" });
   const cache = await caches.open(cacheName);
   let fullRes = await cache.match(fullReq);
   if (!fullRes) {
-    const netRes = await fetch(fullReq);
+    const netRes = await fetchAsset(fullReq);
     if (!netRes.ok) return netRes;
-    if (netRes.status === 200 && netRes.type === "basic") {
+    if (netRes.status === 200 && (netRes.type === "basic" || netRes.type === "cors")) {
       event.waitUntil(putSafe(cacheName, fullReq, netRes.clone()));
     }
     fullRes = netRes;
@@ -130,7 +146,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
+  const originalMedia = originalAsset(req.url);
+  if (url.origin !== location.origin && !originalMedia) return;
   if (url.pathname.startsWith("/local/")) return;
 
   const isAudio = /\/(atlas\/audio|sfx)\//.test(url.pathname);
@@ -161,7 +178,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // 2. Dataset JSON (index.json & entries/*.json): Stale-While-Revalidate; never return HTML.
-  const isData = /\/atlas\/(index\.json|entries\/[^/]+\.json)$/.test(url.pathname);
+  const isData = /\/atlas\/(?:gre\/)?(index\.json|entries\/[^/]+\.json)$/.test(url.pathname);
   if (isData) {
     event.respondWith(
       caches.open(DATA).then(async (cache) => {
@@ -188,8 +205,8 @@ self.addEventListener("fetch", (event) => {
     caches.match(req).then(
       (hit) =>
         hit ||
-        fetch(req).then((res) => {
-          if (res.ok && res.type === "basic") {
+        fetchAsset(req).then((res) => {
+          if (res.ok && (res.type === "basic" || (originalMedia && res.type === "cors"))) {
             event.waitUntil(putSafe(cacheName, req, res.clone()));
           }
           return res;

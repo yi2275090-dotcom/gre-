@@ -1,20 +1,23 @@
 import { ArrowRight, Sparkles } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import { LibrarySwitch } from "../ui/LibrarySwitch";
 import { useAtlas } from "../atlas/context";
 import { store } from "../store/store";
 
 const PlacementModal = lazy(() => import("../ui/PlacementModal").then((m) => ({ default: m.PlacementModal })));
 
 const LEVELS = [
-  ["A2", "基础", "日常词还不太稳"],
-  ["B1", "进阶", "目标 5.5 – 6 分"],
-  ["B2", "中高", "目标 6.5 – 7 分"],
-  ["C1", "高级", "冲刺 7.5 分以上"],
+  ["A1", "入门", "从头系统学习"],
+  ["A2", "基础", "巩固日常用词"],
+  ["B1", "进阶", "积累常用词义"],
+  ["B2", "中高", "强化学术词汇"],
+  ["C1", "高级", "挑战高级词汇"],
+  ["C2", "精通", "专攻冷门难词"],
 ];
 
 export function Onboarding() {
   const atlas = useAtlas();
-  const [level, setLevel] = useState(1);
+  const [level, setLevel] = useState(2);
   const [goal, setGoal] = useState(10);
   const [placementOpen, setPlacementOpen] = useState(false);
   const finish = () => store.settings({ onboarded: true, startLevel: atlas.cefr.indexOf(LEVELS[level][0]), dailyNew: goal });
@@ -23,14 +26,14 @@ export function Onboarding() {
       <div className="onboard-card">
         <img className="onboard-art" src={`${import.meta.env.BASE_URL}brand/hero.webp`} alt="" />
         <div className="onboard-body">
-          <p className="eyebrow">欢迎来到词光</p>
+          <div className="library-line"><p className="eyebrow">欢迎来到词光</p><LibrarySwitch/></div>
           <h1 className="display">
             {atlas.count.toLocaleString()} 颗星，
             <br />
             等你一颗颗点亮。
           </h1>
           <fieldset>
-            <legend>你从哪里出发？</legend>
+            <legend>从哪一档开始学习？</legend>
             <div className="choice-grid">
               {LEVELS.map(([code, name, desc], i) => (
                 <button key={code} type="button" className={`choice ${level === i ? "is-on" : ""}`} onClick={() => setLevel(i)} aria-pressed={level === i}>

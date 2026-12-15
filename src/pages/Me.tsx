@@ -1,5 +1,6 @@
 import { Download, FileSpreadsheet, RotateCcw, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LibrarySwitch } from "../ui/LibrarySwitch";
 import { useAtlas } from "../atlas/context";
 import { exportAnkiCsv } from "../store/anki";
 import { applySpellSetting } from "../store/session";
@@ -46,7 +47,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
     const blob = new Blob([exportBackup()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `word-atlas-backup-${dayKey()}.json`;
+    a.download = `word-atlas-${settings.dataset}-backup-${dayKey()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
@@ -129,6 +130,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
 
         <section className="panel settings">
           <h3 className="eyebrow">学习设置</h3>
+          <Field label="当前词库" hint="两套词库各自记录进度和起点。"><LibrarySwitch/></Field>
           <Field label="每日新词" hint="复习不设上限，算法只安排快要遗忘的词。">
             <div className="daily-new-control">
               <div className="segmented">
@@ -167,7 +169,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
               </label>
             </div>
           </Field>
-          <Field label="从哪个难度开始" hint="跳过已经熟悉的低级别词。">
+          <Field label="从哪个难度开始" hint="优先学该档及以上的新词，不改变已有复习记录。">
             <div className="segmented">
               {atlas.cefr.map((l, i) => (
                 <button key={l} className={settings.startLevel === i ? "is-on" : ""} onClick={() => set({ startLevel: i })}>

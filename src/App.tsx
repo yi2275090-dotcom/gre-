@@ -1,6 +1,7 @@
 import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sun, User } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { AtlasContext, CatalogContext, useAtlas, useCatalog, useEntry } from "./atlas/context";
+import { createCatalog } from "./atlas/catalog";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
 import type { Atlas } from "./atlas/types";
 import { REPO_URL } from "./config";
@@ -46,12 +47,18 @@ function useTheme() {
 export default function App() {
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [open, setOpen] = useState<Atlas | null>(null);
+  const [gre, setGre] = useState<Atlas | null>(null);
   const [priv, setPriv] = useState<Atlas | null>(null);
   const [error, setError] = useState<string | null>(null);
   const dataset = useStore((s) => s.settings.dataset);
+  const catalog = useMemo(
+    () => atlas && createCatalog(atlas, atlas === gre ? open : gre),
+    [atlas, gre, open],
+  );
   useTheme();
 
   useEffect(() => {
+    loadOpenAtlas(true).then(setGre, (e: Error) => setError(e.message));
     loadOpenAtlas().then(
       (a) => {
         setOpen(a);
@@ -62,12 +69,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const next = dataset === "private" && priv ? priv : open;
+    const next = dataset === "gre" ? gre : dataset === "private" && priv ? priv : open;
     if (next && next !== atlas) {
       store.useDataset(next.id);
       setAtlas(next);
     }
-  }, [dataset, open, priv, atlas]);
+  }, [dataset, gre, open, priv, atlas]);
 
   if (error)
     return (
@@ -88,13 +95,18 @@ export default function App() {
     );
   return (
     <AtlasContext.Provider value={atlas}>
-      <Shell privateAvailable={!!priv} />
+      <CatalogContext.Provider value={catalog}>
+        <Shell key={atlas.id} privateAvailable={!!priv} />
+      </CatalogContext.Provider>
     </AtlasContext.Provider>
   );
 }
 
 function Shell({ privateAvailable }: { privateAvailable: boolean }) {
   const { route, word } = useLocation();
+  const active = useAtlas();
+  const catalog = useCatalog();
+  const source = word ? catalog.owner(word) : active;
   const onboarded = useStore((s) => s.settings.onboarded);
   const theme = useStore((s) => s.settings.theme);
   const [palette, setPalette] = useState(false);
@@ -175,7 +187,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
         <footer className="footer">
           <Logo compact />
           <p>
-            一词一画，点亮雅思 · 免费开源 ·{" "}
+            读懂词根，点亮星图 · 免费开源 ·{" "}
             <a href={REPO_URL} target="_blank" rel="noreferrer">
               GitHub
             </a>{" "}
@@ -195,7 +207,9 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
         </nav>
       )}
 
-      <WordSheet id={word} />
+      <AtlasContext.Provider value={source}>
+        <WordSheet key={source.id} id={word} />
+      </AtlasContext.Provider>
       <Palette open={palette} onClose={() => setPalette(false)} />
       {!onboarded && route.page !== "about" && !splash && (
         <Suspense fallback={null}>

@@ -1,4 +1,5 @@
 import { duck } from "./sound";
+import { isPacked, resolveMedia } from "./portableMedia";
 
 export interface MediaMeta {
   title: string;
@@ -102,13 +103,20 @@ export function updateMediaSession(
       ms.metadata = null;
       ms.playbackState = "none";
     } else if (typeof MediaMetadata !== "undefined") {
-      const art = meta.artwork ? [{ src: resolveUrl(meta.artwork) }] : [];
+      const cover = meta.artwork;
+      const art = cover && !isPacked(cover) ? [{ src: resolveUrl(cover) }] : [];
       ms.metadata = new MediaMetadata({
         title: meta.title,
         artist: meta.artist ?? "",
         album: meta.album ?? DEFAULT_ALBUM,
         artwork: art,
       });
+      if (isPacked(cover)) {
+        const currentMeta = ms.metadata;
+        void resolveMedia(cover).then((src) => {
+          if (src && ms.metadata === currentMeta) currentMeta.artwork = [{src}];
+        }).catch(() => {});
+      }
     }
   } catch {
     /* mediaSession metadata unsupported */
@@ -281,6 +289,10 @@ async function speak(
   accent: "uk" | "us",
   rate: number,
 ) {
+  if (isPacked(url)) {
+    url = await resolveMedia(url);
+    if (mine !== token) return "stopped" as const;
+  }
   if (url && typeof Audio !== "undefined") {
     const a = new Audio(url);
     a.playbackRate = rate;
@@ -539,7 +551,7 @@ export class AudioPlaylist {
     this.listeners.clear();
   }
 
-  private playIndex(rawIndex: number) {
+  private async playIndex(rawIndex: number) {
     const len = this.state.tracks.length;
     if (len === 0) {
       this.stop();
@@ -569,9 +581,15 @@ export class AudioPlaylist {
     this.onTrackChange?.(track, idx);
 
     const el = this.ensureElement();
-    if (track.url && el) {
+    let url = track.url;
+    if (isPacked(url)) {
+      this.phase = "idle";
+      url = await resolveMedia(url);
+      if (myRun !== this.runId || !this.state.playing) return;
+    }
+    if (url && el) {
       this.phase = "track";
-      el.src = track.url;
+      el.src = url;
       el.playbackRate = this.state.rate;
       el.play().then(
         () => {

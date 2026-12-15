@@ -9,9 +9,9 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const ATLAS_BASE = (import.meta.env.VITE_ATLAS_BASE_URL || `${BASE}/atlas`).replace(/\/$/, "");
 const CHUNK_SIZE = 100;
 const CONCURRENCY = 6;
-const DATA_CACHE = "atlas-v2-data";
-const MEDIA_CACHE = "atlas-v2-media";
-const PACKS_KEY = "word-atlas:offline-packs";
+const DATA_CACHE = "atlas-gre-v1-data";
+const MEDIA_CACHE = "atlas-gre-v1-media";
+const PACKS_KEY = "word-atlas:gre-offline-packs";
 
 /** Average entry chunk (~90 KB) and word pronunciation MP3 (~14 KB) for size estimation. */
 const EST_CHUNK_KB = 90;
@@ -44,9 +44,9 @@ interface LevelGroup {
   approxMb: number;
 }
 
-function readPacks(): Record<string, CachedPackInfo> {
+function readPacks(id: string): Record<string, CachedPackInfo> {
   try {
-    const raw = localStorage.getItem(PACKS_KEY);
+    const raw = localStorage.getItem(PACKS_KEY + id);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -56,9 +56,9 @@ function readPacks(): Record<string, CachedPackInfo> {
   }
 }
 
-function writePacks(packs: Record<string, CachedPackInfo>) {
+function writePacks(id: string, packs: Record<string, CachedPackInfo>) {
   try {
-    localStorage.setItem(PACKS_KEY, JSON.stringify(packs));
+    localStorage.setItem(PACKS_KEY + id, JSON.stringify(packs));
   } catch {
     /* ignore storage quota errors */
   }
@@ -75,7 +75,7 @@ function formatSize(bytes: number): string {
 export function OfflinePacks() {
   const atlas = useAtlas();
   const accent = useStore((s) => s.settings.accent);
-  const [packs, setPacks] = useState<Record<string, CachedPackInfo>>(() => readPacks());
+  const [packs, setPacks] = useState<Record<string, CachedPackInfo>>(() => readPacks(atlas.id));
   const [active, setActive] = useState<ActiveDownload | null>(null);
   const [clearing, setClearing] = useState(false);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -142,7 +142,7 @@ export function OfflinePacks() {
 
     if (atlas.kind === "open") {
       for (const chunk of group.chunks) {
-        tasks.push({ url: `${ATLAS_BASE}/entries/${chunk}.json`, kind: "data" });
+        tasks.push({ url: `${ATLAS_BASE}/${atlas.id==="word-atlas-gre"?"gre/":""}entries/${chunk}.json`, kind: "data" });
       }
     }
     for (const w of group.words) {
@@ -246,7 +246,7 @@ export function OfflinePacks() {
         ...packs,
         [key]: { accent, at: Date.now(), cached: succeeded, total },
       };
-      writePacks(next);
+      writePacks(atlas.id, next);
       setPacks(next);
       toast(
         failed === 0
@@ -273,9 +273,10 @@ export function OfflinePacks() {
       for (const [k, v] of Object.entries(packs)) {
         if (!k.startsWith(`${atlas.id}:`)) next[k] = v;
       }
-      writePacks(next);
+      writePacks(atlas.id, next);
       setPacks(next);
       await refreshStorage();
+      writePacks(atlas.id==="word-atlas-gre"?"word-atlas-open":"word-atlas-gre",{});
       toast("已清理离线媒体缓存", "ok");
     } catch {
       toast("清理离线媒体缓存失败，请稍后重试。", "warn");
@@ -284,12 +285,16 @@ export function OfflinePacks() {
     }
   };
 
+  if (window.atlasFiles) return <div className="offline-packs">
+    <h4 className="eyebrow">本地离线词库</h4>
+    <p className="muted">两套词库已内置。请将网页和旁边的资源文件夹一起保留。换设备前可在「我的」导出学习记录。</p>
+  </div>;
   const accentLabel = accent === "uk" ? "英式" : "美式";
 
   return (
     <div className="offline-packs">
       <div className="offline-head">
-        <h4 className="eyebrow">CEFR 离线词包</h4>
+        <h4 className="eyebrow">分级离线词包</h4>
         <span className="offline-storage" title="浏览器本地离线存储估算">
           <HardDrive size={14} aria-hidden="true" />
           {storage ? `已用 ${formatSize(storage.usage)} / 可用 ${formatSize(storage.quota)}` : "浏览器未提供容量估算"}

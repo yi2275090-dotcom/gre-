@@ -147,7 +147,7 @@ export async function renderPlacementCard(result: PlacementResult, date = new Da
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(242, 235, 221, 0.65)";
   ctx.font = `500 26px ${SANS}`;
-  ctx.fillText("估算英语词汇量", W / 2, 212);
+  ctx.fillText("本词库估算掌握量", W / 2, 212);
 
   const vocabText = `~${result.estimatedVocab.toLocaleString("en-US")}`;
   ctx.font = `600 138px ${SERIF}`;
@@ -170,8 +170,8 @@ export async function renderPlacementCard(result: PlacementResult, date = new Da
   ctx.fillText(" 词", startX + numW, 356);
 
   // Pill badges row: CEFR level + Recommended start / IELTS reference
-  const badge1 = `CEFR ${result.cefrCode} · ${result.cefrName}`;
-  const badge2 = `推荐起点 ${result.startCode} · 雅思参考 ${result.ieltsBand}`;
+  const badge1 = `估计档位 ${result.cefrCode} · ${result.cefrName}`;
+  const badge2 = `推荐起点 ${result.startCode}`;
   ctx.font = `600 26px ${SANS}`;
   const b1W = ctx.measureText(badge1).width + 48;
   const b2W = ctx.measureText(badge2).width + 48;
@@ -234,7 +234,7 @@ export async function renderPlacementCard(result: PlacementResult, date = new Da
 
   ctx.fillStyle = "rgba(242, 235, 221, 0.85)";
   ctx.font = `600 26px ${SANS}`;
-  ctx.fillText("CEFR 六阶掌握度", cardX + 42, cardY + 58);
+  ctx.fillText("六档自评掌握度", cardX + 42, cardY + 58);
 
   const overallText = `综合掌握 ${Math.round(result.overallMastery * 100)}%`;
   ctx.fillStyle = "#E8B65A";
@@ -314,7 +314,7 @@ export async function renderPlacementCard(result: PlacementResult, date = new Da
   ctx.font = `600 34px ${SERIF}`;
   ctx.fillText("词光 · Word Atlas", pad, H - 76);
 
-  const tagline = "一词一画，点亮雅思";
+  const tagline = "读懂词根，点亮星图";
   ctx.fillStyle = "rgba(232, 182, 90, 0.8)";
   ctx.font = `400 26px ${SANS}`;
   ctx.fillText(tagline, W - pad - ctx.measureText(tagline).width, H - 78);

@@ -6,7 +6,18 @@ export type Accent = "uk" | "us";
  * remaining senses, `pos zh` joined with `|`, so Chinese search can reach past
  * the headword's first meaning. Absent on single-sense rows and old datasets.
  */
-export type IndexRow = [string, string, string, string, number, number, number, string?];
+export type IndexRow = [
+  string,
+  string,
+  string,
+  string,
+  number,
+  number,
+  number,
+  string?,
+  string?,
+  string?,
+];
 
 export interface Sense {
   pos: string;
@@ -17,9 +28,19 @@ export interface Sense {
 export interface Example {
   en: string;
   zh: string;
+  context?: "gre";
+}
+
+export interface Morphology {
+  parts: [string, string, string][];
+  roots: number[];
+  history: string;
+  family: string[];
 }
 
 export interface Entry {
+  morph?: Morphology;
+  association?: string;
   id: string;
   w: string;
   uk: string;
@@ -27,6 +48,8 @@ export interface Entry {
   senses: Sense[];
   ex: Example[];
   col: string[];
+  phraseExamples?: Record<string, Example>;
+  originalTip?: string;
   fam: string[];
   syn: string[];
   ant: string[];
@@ -38,17 +61,27 @@ export interface Entry {
   /** Media bit flags, see MEDIA. */
   m: number;
   /** Absolute media URLs for datasets that do not follow the atlas layout. */
-  media?: { img?: string | null; uk?: string | null; us?: string | null; ex?: string | null; ex2?: string | null };
+  media?: {
+    img?: string | null;
+    uk?: string | null;
+    us?: string | null;
+    ex?: string | null;
+    ex2?: string | null;
+  };
 }
 
 export const MEDIA = { img: 1, uk: 2, us: 4, ex: 8, ex2: 16 } as const;
 
 export interface WordRef {
+  /** Present only on rows in a combined search. */
+  source?: string;
   id: string;
   word: string;
   zh: string;
   /** Remaining senses as `pos zh`, separated by `|`; absent when there is one. */
   more?: string;
+  art?: string;
+  split?: string;
   ipa: string;
   cefr: number;
   topic: number;
@@ -74,5 +107,8 @@ export interface Atlas {
   entry: (id: string) => Promise<Entry>;
   peek: (id: string) => Entry | undefined;
   img: (ref: WordRef | Entry, size?: "thumb" | "full") => string | null;
-  audio: (ref: WordRef | Entry, kind: "uk" | "us" | "ex" | "ex2") => string | null;
+  audio: (
+    ref: WordRef | Entry,
+    kind: "uk" | "us" | "ex" | "ex2",
+  ) => string | null;
 }

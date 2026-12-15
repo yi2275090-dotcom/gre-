@@ -58,7 +58,7 @@ function load(file: string) {
   if (!p) {
     const c = audio();
     p = c
-      ? fetch(BASE + file)
+      ? fetch((window.atlasFiles?.["sfx/"+file] as string | undefined) ?? BASE + file)
           .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
           .then((b) => c.decodeAudioData(b))
           .catch(() => null)

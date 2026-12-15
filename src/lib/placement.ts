@@ -8,7 +8,7 @@ export const CEFR_IELTS = ["3.5 – 4.5", "4.5 – 5.0", "5.5 – 6.0", "6.5 –
 export const CEFR_SUMMARIES = [
   "正处在英语词汇启航阶段，先把最常用的核心星辰点亮，进步会非常直观。",
   "日常基础词已有一定积累，稳固高频表达后就能顺畅读懂常见话题。",
-  "已跨过基础门槛，正迈向雅思核心词汇区间，坚持积累很快就能突破瓶颈。",
+  "已跨过基础门槛，正迈向核心词汇区间，坚持积累很快就能突破瓶颈。",
   "具备扎实的中高阶词汇储备，攻克学术高频与同义替换就能冲刺高分。",
   "拥有优秀的高阶英语词汇视野，精炼 C1–C2 学术精词即可向顶尖表现迈进。",
   "词汇深度已达精通水准，足以从容驾驭复杂学术文本与精准地道表达。",
@@ -143,7 +143,7 @@ const clampLevel = (n: number) => Math.max(0, Math.min(CEFR_CODES.length - 1, n)
  * - Calibrated estimated vocabulary count scaled cleanly across CEFR bands
  * - Recommended startLevel: first CEFR band whose mastery drops below 70% (clamped 0..5)
  */
-export function scorePlacement(items: PlacementItem[], totalWords: number): PlacementResult {
+export function scorePlacement(items: PlacementItem[], totalWords: number, bandCounts?: readonly number[]): PlacementResult {
   const buckets = Array.from({ length: CEFR_CODES.length }, () => ({
     sum: 0,
     count: 0,
@@ -194,14 +194,19 @@ export function scorePlacement(items: PlacementItem[], totalWords: number): Plac
         : Math.max(floor, Math.min(ceiling, Math.round(rawVocab / 50) * 50));
 
   // Recommended startLevel: first CEFR band where mastery drops below 70%, clamped 0..5.
-  const firstWeak = levels.findIndex((l) => l.mastery < MASTERY_THRESHOLD);
+  const firstWeak = levels.findIndex((l) => (!bandCounts || bandCounts[l.level] > 0) && l.mastery < MASTERY_THRESHOLD);
   const startLevel = firstWeak === -1 ? CEFR_CODES.length - 1 : clampLevel(firstWeak);
 
   // Estimated current CEFR level: resilient to an isolated slip while cleanly matching A1..C2.
   const cefrLevel = clampLevel(Math.floor(masterySum - 0.25));
 
+  // GRE samples have equal numbers of questions but unequal population sizes.
+  // Keep the legacy estimate for other callers without band counts.
+  const estimate = bandCounts
+    ? levels.reduce((n, level) => n + level.mastery * (bandCounts[level.level] || 0), 0)
+    : roundedVocab;
   return {
-    estimatedVocab: roundedVocab,
+    estimatedVocab: Math.round(estimate),
     cefrLevel,
     cefrCode: CEFR_CODES[cefrLevel],
     cefrName: CEFR_NAMES[cefrLevel],
@@ -210,7 +215,7 @@ export function scorePlacement(items: PlacementItem[], totalWords: number): Plac
     startLevel,
     startCode: CEFR_CODES[startLevel],
     startName: CEFR_NAMES[startLevel],
-    overallMastery,
+    overallMastery: bandCounts && totalWords ? estimate / totalWords : overallMastery,
     levels,
   };
 }

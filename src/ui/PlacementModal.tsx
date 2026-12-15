@@ -33,6 +33,7 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<PlacementAnswer[]>([]);
   const [peeking, setPeeking] = useState(false);
+  const [choice, setChoice] = useState<number | null>(null);
   const [sharing, setSharing] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -46,8 +47,9 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
     return scorePlacement(
       words.map((w, i) => ({ cefr: w.cefr, answer: answers[i] ?? "unknown" })),
       atlas.count,
+      atlas.cefr.map((_, i) => atlas.words.filter(w => w.cefr === i).length),
     );
-  }, [done, words, answers, atlas.count]);
+  }, [done, words, answers, atlas]);
 
   const currentAudioUrl = useMemo(() => {
     if (!current) return null;
@@ -61,6 +63,7 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
     setSeed(Date.now());
     setIndex(0);
     setAnswers([]);
+    setChoice(null);
     setPeeking(false);
     setSharing(false);
   }, [open]);
@@ -115,6 +118,7 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
     setSeed(Date.now() + Math.floor(Math.random() * 10_000));
     setIndex(0);
     setAnswers([]);
+    setChoice(null);
     setPeeking(false);
     if (sfx) void cue("start");
     requestAnimationFrame(() => dialogRef.current?.focus({ preventScroll: true }));
@@ -122,12 +126,13 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
 
   const applyLevel = useCallback(() => {
     if (!result) return;
-    store.settings({ startLevel: result.startLevel, onboarded: true });
-    toast(`起点等级已设为 ${result.startCode}（${result.startName}）`, "ok");
+    const startLevel = choice ?? result.startLevel;
+    store.settings({ startLevel, onboarded: true });
+    toast(`起点等级已设为 ${CEFR_CODES[startLevel]}（${CEFR_NAMES[startLevel]}）`, "ok");
     if (sfx) void cue("correct");
     onApplied?.(result);
     onClose();
-  }, [result, sfx, onApplied, onClose]);
+  }, [result, choice, sfx, onApplied, onClose]);
 
   const handleShare = useCallback(async () => {
     if (!result || sharing) return;
@@ -307,25 +312,25 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
         ) : result ? (
           <div className="placement-result">
             <section className="placement-hero" aria-label="词汇量估算结果">
-              <p className="placement-hero-eyebrow">估算英语词汇量</p>
+              <p className="placement-hero-eyebrow">估算已掌握的{atlas.id==="word-atlas-gre"?" GRE ":"雅思"}词汇</p>
               <p className="placement-hero-count">
                 ~{result.estimatedVocab.toLocaleString("en-US")}
                 <small>词</small>
               </p>
               <div className="placement-hero-badges">
                 <span className="placement-badge placement-badge-gold">
-                  <Sparkles size={13} /> CEFR {result.cefrCode} · {result.cefrName}
+                  <Sparkles size={13} /> 估计档位 {result.cefrCode} · {result.cefrName}
                 </span>
                 <span className="placement-badge placement-badge-glass">
-                  雅思参考 {result.ieltsBand}
+                  {atlas.id==="word-atlas-open" ? "雅思参考 "+result.ieltsBand : "建议起点 "+result.startCode}
                 </span>
               </div>
-              <p className="placement-hero-summary">{result.summary}</p>
+              <p className="placement-hero-summary">从本库 {atlas.count.toLocaleString()} 词中分档抽取 {total} 词。认识计 1，有点印象计 0.45，不认识计 0。按各档词数加权，建议从首个不足 70% 的档位开始。仅供选起点参考。</p>
             </section>
 
-            <section className="placement-bars" aria-label="CEFR 六阶掌握度">
+            <section className="placement-bars" aria-label="六档自评掌握度">
               <div className="placement-bars-head">
-                <h4>CEFR 六阶掌握度</h4>
+                <h4>六档自评掌握度</h4>
                 <span>推荐学习起点：{result.startCode}（{result.startName}）</span>
               </div>
               <ol className="placement-bar-list">
@@ -353,8 +358,14 @@ export function PlacementModal({ open, onClose, onApplied }: PlacementModalProps
             </section>
 
             <div className="placement-result-actions">
+              <div className="segmented" role="group" aria-label="选择实际学习起点">
+                {atlas.cefr.map((code,i) =>
+                  <button type="button" key={code} onClick={()=>setChoice(i)}
+                    aria-pressed={i===(choice??result.startLevel)}
+                    className={i===(choice??result.startLevel)?"is-on":""}>{code}</button>)}
+              </div>
               <button type="button" className="btn btn-primary btn-xl" onClick={applyLevel}>
-                <Check size={19} /> 设为我的起点等级 ({result.startCode})
+                <Check size={19} /> 从 {atlas.cefr[choice ?? result.startLevel]} 开始学习
               </button>
               <div className="placement-result-secondary">
                 <button

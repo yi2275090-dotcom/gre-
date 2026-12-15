@@ -1,7 +1,7 @@
 {
   "name": "词光 Word Atlas",
   "short_name": "词光",
-  "description": "一词一画，点亮雅思",
+  "description": "GRE 与雅思词根星图",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0D1120",

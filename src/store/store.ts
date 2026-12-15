@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Accent } from "../atlas/types";
 import { idbAvailable, idbGet, idbPut } from "./idb";
 import type { CardState, Grade } from "./srs";
@@ -69,7 +69,8 @@ export interface Settings {
   spell: boolean;
   startLevel: number;
   onboarded: boolean;
-  dataset: "open" | "private";
+  dataset: "gre" | "open" | "private";
+  starts?: Partial<Record<"gre" | "open" | "private", number>>;
   ambience: "off" | "stars" | "rain" | "sea" | "forest" | "fire" | "voyage" | "cafe";
   ambienceVolume: number;
   splash: boolean;
@@ -85,7 +86,7 @@ export const defaultSettings: Settings = {
   spell: true,
   startLevel: 0,
   onboarded: false,
-  dataset: "open",
+  dataset: "gre",
   ambience: "off",
   ambienceVolume: 0.45,
   splash: true,
@@ -192,7 +193,14 @@ export function sanitizeSettings(v: unknown): Settings {
   if (typeof v.spell === "boolean") s.spell = v.spell;
   if (num(v.startLevel, 0, 5)) s.startLevel = Math.round(v.startLevel as number);
   if (typeof v.onboarded === "boolean") s.onboarded = v.onboarded;
-  if (v.dataset === "open" || v.dataset === "private") s.dataset = v.dataset;
+  if (v.dataset === "open" || v.dataset === "private" || v.dataset === "gre") s.dataset = v.dataset;
+  if (isObj(v.starts)) {
+    s.starts = {};
+    for (const book of ["gre", "open", "private"] as const) {
+      const n = v.starts[book];
+      if (num(n, 0, 5)) s.starts[book] = Math.round(n as number);
+    }
+  }
   if (["off", "stars", "rain", "sea", "forest", "fire", "voyage", "cafe"].includes(v.ambience as string)) s.ambience = v.ambience as Settings["ambience"];
   if (num(v.ambienceVolume, 0, 1)) s.ambienceVolume = v.ambienceVolume as number;
   if (typeof v.splash === "boolean") s.splash = v.splash;
@@ -213,6 +221,52 @@ let state: State = {
   saveError: false,
 };
 const listeners = new Set<() => void>();
+// A lookup in the other book should never switch the current study session.
+const inactive = new Map<string, Progress>();
+function progressFor(id: string) {
+  if (state.progress.datasetId === id) return state.progress;
+  let saved = inactive.get(id);
+  if (!saved) {
+    saved = sanitizeProgress(read(progressKey(id)), id);
+    inactive.set(id, saved);
+  }
+  return saved;
+}
+
+export function useBookProgress(id: string) {
+  const data = useSyncExternalStore(store.subscribe, () => progressFor(id), () => progressFor(id));
+  useEffect(() => {
+    if (state.progress.datasetId === id || !idbAvailable()) return;
+    const snapshot = inactive.get(id);
+    let live = true;
+    void idbGet<unknown>(progressKey(id)).then(raw => {
+      if (!live || !raw || !snapshot || snapshot !== inactive.get(id)) return;
+      const updated = sanitizeProgress(raw, id);
+      if (shouldAdoptIdb(updated, snapshot)) {
+        inactive.set(id, updated);
+        emit();
+      }
+    });
+    return () => { live = false; };
+  }, [id]);
+  return data;
+}
+
+function changeBook(id: string | undefined, change: (p: Progress) => Progress) {
+  if (!id || state.progress.datasetId === id) return store.progress(change);
+  const next = change(progressFor(id));
+  inactive.set(id, next);
+  const key = progressKey(id);
+  const saved = write(key, next);
+  const persist = idbAvailable() ? idbPut(key, next) : Promise.resolve(false);
+  void persist.then(ok => {
+    if (!ok && !saved) {
+      state = { ...state, saveError: true };
+      emit();
+    }
+  });
+  emit();
+}
 let saveTimer: number | undefined;
 /** Only write when this tab changed something, so idle tabs never clobber newer data. */
 let dirty = false;
@@ -321,6 +375,12 @@ export function flush() {
 /** Another tab saved: adopt its data instead of keeping a stale copy. */
 export function onExternalStorage(key: string | null, newValue: string | null) {
   if (!newValue) return;
+  for (const id of inactive.keys()) {
+    if (key !== progressKey(id)) continue;
+    inactive.delete(id);
+    emit();
+    return;
+  }
   // But never over an unsaved change this tab made: adopting would drop the pending
   // bookmark/review edit, which the next flush would otherwise persist.
   if (dirty) return;
@@ -351,7 +411,8 @@ export const store = {
     flush();
     writeGen++;
     const key = progressKey(datasetId);
-    state = { ...state, progress: sanitizeProgress(read(key), datasetId) };
+    state = { ...state, progress: inactive.get(datasetId) ?? sanitizeProgress(read(key), datasetId) };
+    inactive.delete(datasetId);
     loadedId = datasetId;
     emit();
     if (idbAvailable()) {
@@ -374,7 +435,12 @@ export const store = {
   },
   settings(patch: Partial<Settings>) {
     writeGen++;
-    state = { ...state, settings: { ...state.settings, ...patch } };
+    const old = state.settings;
+    if (patch.dataset && old.dataset !== patch.dataset) {
+      patch = { starts: { ...old.starts, [old.dataset]: old.startLevel },
+        startLevel: old.starts?.[patch.dataset] ?? 0, ...patch };
+    }
+    state = { ...state, settings: { ...old, ...patch } };
     emit();
     scheduleSave();
   },
@@ -396,8 +462,8 @@ export function bumpDay(p: Progress, patch: Partial<DayStat>): Progress {
   };
 }
 
-export function toggleBookmark(id: string) {
-  store.progress((p) => ({
+export function toggleBookmark(id: string, bookId?: string) {
+  changeBook(bookId, (p) => ({
     ...p,
     bookmarks: p.bookmarks.includes(id) ? p.bookmarks.filter((x) => x !== id) : [id, ...p.bookmarks],
   }));
@@ -407,8 +473,8 @@ export function isKnown(p: Progress, id: string) {
   return !!p.known?.includes(id);
 }
 
-export function toggleKnown(id: string) {
-  store.progress((p) => {
+export function toggleKnown(id: string, bookId?: string) {
+  changeBook(bookId, (p) => {
     const cur = p.known ?? [];
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [id, ...cur];
     const out: Progress = { ...p, mistakes: p.mistakes.filter((x) => x !== id) };

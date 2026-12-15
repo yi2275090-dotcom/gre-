@@ -201,3 +201,11 @@ test("scorePlacement vocabulary estimate scales monotonically and caps cleanly a
   assert.ok(mid.estimatedVocab < high.estimatedVocab);
   assert.equal(high.estimatedVocab, 8500);
 });
+test("current book estimates use actual band sizes with no artificial floor", () => {
+  const counts = [45, 137, 585, 1785, 2776, 2400];
+  const mixed = scorePlacement(buildItems(["know","know","know","unknown","unknown","unknown"]),7728,counts);
+  assert.equal(mixed.estimatedVocab,767);
+  assert.equal(mixed.startCode,"B2");
+  assert.equal(scorePlacement(buildItems(["unknown","unknown","unknown","unknown","unknown","unknown"]),7728,counts).estimatedVocab,0);
+  assert.equal(scorePlacement(buildItems(["know","know","know","know","know","know"]),7728,counts).estimatedVocab,7728);
+});

@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useAtlas } from "../atlas/context";
+import { useCatalog } from "../atlas/context";
 import type { Atlas, WordRef } from "../atlas/types";
 import { openWord } from "../lib/router";
 import { BASE_FORM, splitHighlight } from "../lib/text";
@@ -168,7 +168,7 @@ function WordLookupPopover({
   anchor: HTMLElement;
   onClose: () => void;
 }) {
-  const atlas = useAtlas();
+  const {index: atlas} = useCatalog();
   const accent = useStore((s) => s.settings.accent);
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -305,7 +305,7 @@ export function InteractiveSentence({
   word: string;
   entryId: string;
 }) {
-  const atlas = useAtlas();
+  const {index: atlas} = useCatalog();
   const [active, setActive] = useState<ActiveLookup | null>(null);
 
   const close = useCallback(() => setActive(null), []);

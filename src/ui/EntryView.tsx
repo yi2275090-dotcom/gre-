@@ -7,18 +7,27 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import type { Entry, WordRef } from "../atlas/types";
-import { useAtlas } from "../atlas/context";
+import { useAtlas, useCatalog } from "../atlas/context";
+import { bookName } from "../atlas/catalog";
 import { splitHighlight, splitPair } from "../lib/text";
 import { formatInterval, isMastered } from "../store/srs";
-import { isKnown, toggleBookmark, toggleKnown, useStore } from "../store/store";
+import {
+  isKnown,
+  toggleBookmark,
+  toggleKnown,
+  useBookProgress,
+  useStore,
+} from "../store/store";
 import { Illustration } from "./Illustration";
 import { Speak } from "./Speak";
 import { shareWord } from "./share";
 import { toast } from "./Toast";
 import { openWord } from "../lib/router";
+import { Roots } from "./Roots";
+import { displayExamples } from "../lib/examples";
 import { InteractiveSentence } from "./WordLookup";
 
-const DEFAULT_TITLE = "词光 Word Atlas · 一词一画，点亮雅思";
+const DEFAULT_TITLE = "词光 Word Atlas · 读懂词根，点亮星图";
 
 export function Highlight({ text, word }: { text: string; word: string }) {
   const parts = splitHighlight(text, word);
@@ -83,9 +92,11 @@ export function EntryView({
 }) {
   const atlas = useAtlas();
   const ref = atlas.byId.get(entry.id);
-  const card = useStore((s) => s.progress.cards[entry.id]);
-  const saved = useStore((s) => s.progress.bookmarks.includes(entry.id));
-  const known = useStore((s) => isKnown(s.progress, entry.id));
+  const { index } = useCatalog();
+  const progress = useBookProgress(atlas.id);
+  const card = progress.cards[entry.id];
+  const saved = progress.bookmarks.includes(entry.id);
+  const known = isKnown(progress, entry.id);
   const accent = useStore((s) => s.settings.accent);
   const firstZh = entry.senses[0]?.zh ?? "";
 
@@ -105,8 +116,8 @@ export function EntryView({
   const lookupRelation = (raw: string) => {
     const clean = raw.trim().toLowerCase();
     const hit =
-      atlas.byWord.get(clean) ??
-      atlas.byWord.get(
+      index.byWord.get(clean) ??
+      index.byWord.get(
         raw
           .replace(/\s*\(.*\)\s*$/, "")
           .trim()
@@ -117,6 +128,20 @@ export function EntryView({
   const famLinks = entry.fam.map(lookupRelation);
   const synLinks = entry.syn.map(lookupRelation);
   const antLinks = entry.ant.map(lookupRelation);
+  const gre = atlas.id === "word-atlas-gre";
+  const hasGreExample = entry.ex.some((x) => x.context === "gre");
+  const sections = [
+    [".roots", entry.morph && "构词"],
+    [
+      ".entry-examples",
+      entry.ex.length && (hasGreExample ? "GRE 语境" : "例句"),
+    ],
+    [".entry-phrases", entry.col.length && "常用搭配"],
+    [".word-family", famLinks.length && "词族"],
+    [".synonyms", synLinks.length && "近义"],
+    [".antonyms", antLinks.length && "反义"],
+    [".tip", entry.tip && "怎么用"],
+  ] as const;
   const status = known
     ? "已标熟"
     : card
@@ -127,7 +152,7 @@ export function EntryView({
 
   const handleToggleKnown = () => {
     const next = !known;
-    toggleKnown(entry.id);
+    toggleKnown(entry.id, atlas.id);
     toast(
       next
         ? `已标熟「${entry.w}」，后续学习将跳过`
@@ -144,12 +169,18 @@ export function EntryView({
           word={entry.w}
           topic={topicIdx}
           eager={eager}
-          alt={`${entry.w} 插画`}
+          alt={`${entry.association || entry.w} 插画`}
         />
+        {entry.association && (
+          <p className="gre-association">联想插画 · {entry.association}</p>
+        )}
       </div>
       <div className="entry-body">
         <header className="entry-head">
           <div className="entry-tags">
+            {mode === "detail" && atlas.kind === "open" && (
+              <span className="chip entry-book">{bookName(atlas)}</span>
+            )}
             <span className={`chip chip-level lv-${entry.cefr}`}>
               {entry.cefr}
             </span>
@@ -183,7 +214,7 @@ export function EntryView({
               <button
                 type="button"
                 className={`icon-btn ${saved ? "is-on" : ""}`}
-                onClick={() => toggleBookmark(entry.id)}
+                onClick={() => toggleBookmark(entry.id, atlas.id)}
                 aria-pressed={saved}
                 aria-label={saved ? "取消收藏" : "收藏"}
                 title={saved ? "取消收藏" : "收藏"}
@@ -228,48 +259,104 @@ export function EntryView({
           ))}
         </ol>
 
+        {gre && (
+          <nav aria-label="词卡目录" className="entry-jumps">
+            {sections.map(([selector, label]) =>
+              label ? (
+                <button
+                  key={selector}
+                  type="button"
+                  onClick={(event) => {
+                    const section = event.currentTarget
+                      .closest(".entry-body")
+                      ?.querySelector<HTMLElement>(selector);
+                    if (!section) return;
+                    section.tabIndex = -1;
+                    section.focus({ preventScroll: true });
+                    section.scrollIntoView({ block: "start" });
+                  }}
+                >
+                  {label}
+                </button>
+              ) : null,
+            )}
+          </nav>
+        )}
+        {entry.morph && <Roots key={entry.id} entry={entry} />}
+
         {entry.ex.length > 0 && (
-          <section className="block">
+          <section className="block entry-examples">
             <h3 className="eyebrow">例句</h3>
             <ul className="examples">
-              {entry.ex.map((x, i) => (
-                <li key={i}>
-                  {entry.ex.length > 1 && (
-                    <span className={`ex-tag ${i ? "is-ielts" : ""}`}>
-                      {i ? "雅思语境" : "日常"}
-                    </span>
-                  )}
-                  <p className="ex-en" lang="en">
-                    {mode === "detail" ? (
-                      <InteractiveSentence
-                        text={x.en}
-                        word={entry.w}
-                        entryId={entry.id}
-                      />
+              {displayExamples(entry.ex).map(
+                ({ example: x, index: i }, rank) => (
+                  <li key={i}>
+                    {x.context === "gre" ? (
+                      <span className="ex-tag is-gre">GRE 语境</span>
                     ) : (
-                      <Highlight text={x.en} word={entry.w} />
+                      entry.ex.length > 1 && (
+                        <span
+                          className={`ex-tag ${!gre && i ? "is-ielts" : ""}`}
+                        >
+                          {atlas.id === "word-atlas-open"
+                            ? i
+                              ? "雅思语境"
+                              : "日常"
+                            : hasGreExample
+                              ? `用法例句 ${rank}`
+                              : `例 ${i + 1}`}
+                        </span>
+                      )
                     )}
-                    <Speak
-                      url={exUrls[i] ?? null}
-                      text={x.en}
-                      accent={i === 1 && exUrls[1] ? "us" : accent}
-                      size="sm"
-                      className="ex-speak"
-                    />
-                  </p>
-                  <p className="ex-zh">{x.zh}</p>
-                </li>
-              ))}
+                    <p className="ex-en" lang="en">
+                      {mode === "detail" ? (
+                        <InteractiveSentence
+                          text={x.en}
+                          word={entry.w}
+                          entryId={entry.id}
+                        />
+                      ) : (
+                        <Highlight text={x.en} word={entry.w} />
+                      )}
+                      <Speak
+                        url={exUrls[i] ?? null}
+                        text={x.en}
+                        accent={i === 1 && exUrls[1] ? "us" : accent}
+                        size="sm"
+                        className="ex-speak"
+                      />
+                    </p>
+                    <p className="ex-zh">{x.zh}</p>
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         )}
 
         {entry.col.length > 0 && (
-          <section className="block">
+          <section className="block entry-phrases">
             <h3 className="eyebrow">常用搭配</h3>
-            <ul className="collocations">
+            <ul key={entry.id} className="collocations">
               {entry.col.map((c) => {
                 const { en, zh } = splitPair(c);
+                const pair = entry.phraseExamples?.[en];
+                if (pair)
+                  return (
+                    <li key={c} className="phrase-context">
+                      <details>
+                        <summary>
+                          <span lang="en">{en}</span>
+                          {zh && <small>{zh}</small>}
+                          <small className="phrase-action">双语例句</small>
+                        </summary>
+                        <p lang="en">
+                          <Highlight text={pair.en} word={entry.w} />
+                        </p>
+                        <p>{pair.zh}</p>
+                      </details>
+                    </li>
+                  );
                 return (
                   <li key={c}>
                     <span lang="en">{en}</span>
@@ -286,7 +373,7 @@ export function EntryView({
           antLinks.length > 0) && (
           <section className="block relations">
             {famLinks.length > 0 && (
-              <div>
+              <div className="word-family">
                 <h3 className="eyebrow">词族</h3>
                 <p>
                   {famLinks.map((f) =>
@@ -307,7 +394,7 @@ export function EntryView({
               </div>
             )}
             {synLinks.length > 0 && (
-              <div>
+              <div className="synonyms">
                 <h3 className="eyebrow">近义</h3>
                 <p>
                   {synLinks.map((s) =>
@@ -328,7 +415,7 @@ export function EntryView({
               </div>
             )}
             {antLinks.length > 0 && (
-              <div>
+              <div className="antonyms">
                 <h3 className="eyebrow">反义</h3>
                 <p>
                   {antLinks.map((a) =>
@@ -354,7 +441,16 @@ export function EntryView({
         {entry.tip && (
           <aside className="tip">
             <Lightbulb size={17} strokeWidth={1.8} />
-            <p>{entry.tip}</p>
+            <div>
+              {gre && <h3 className="eyebrow">怎么用</h3>}
+              <p>{entry.tip}</p>
+              {entry.originalTip && (
+                <details key={entry.id}>
+                  <summary>更多用法</summary>
+                  <p>{entry.originalTip}</p>
+                </details>
+              )}
+            </div>
           </aside>
         )}
 

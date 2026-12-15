@@ -5,7 +5,7 @@ import type { WordRef } from "../atlas/types";
 import { openWord } from "../lib/router";
 import { cue, playFile } from "../lib/sound";
 import { isMastered } from "../store/srs";
-import { store, useStore } from "../store/store";
+import { store, useBookProgress } from "../store/store";
 import { Illustration } from "../ui/Illustration";
 import { detectQuality, GalaxyEngine } from "./engine";
 import { layoutGalaxy, TOPIC_COLORS, type GalaxyLayout } from "./layout";
@@ -60,7 +60,7 @@ export function Galaxy({
 }) {
   const atlas = useAtlas();
   const layout = useGalaxyLayout();
-  const cards = useStore((s) => s.progress.cards);
+  const cards = useBookProgress(atlas.id).cards;
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<GalaxyEngine | null>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -186,11 +186,21 @@ export function Galaxy({
   }, [mode]);
 
   /* ---------- interaction (full mode) ---------- */
-  const drag = useRef<{ x: number; y: number; moved: number; pinch?: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; tap: boolean; pinch?: number } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const lastTwinkle = useRef(0);
   const dwell = useRef(0);
-  useEffect(() => () => window.clearTimeout(dwell.current), []);
+  const opening = useRef(0);
+  useEffect(() => () => {
+    window.clearTimeout(dwell.current);
+    window.clearTimeout(opening.current);
+  }, []);
+
+  const clearHover = () => {
+    window.clearTimeout(dwell.current);
+    if (engine.current) engine.current.hover = -1;
+    setHover(null);
+  };
 
   const local = (e: { clientX: number; clientY: number }) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -208,14 +218,16 @@ export function Galaxy({
       if (ps.size === 2) {
         const [a, b] = [...ps.values()];
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (drag.current?.pinch) eng.cam.dist = clampDist(eng.cam.dist * (drag.current.pinch / dist));
+        if (dist > 0 && drag.current?.pinch) eng.cam.dist = clampDist(eng.cam.dist * (drag.current.pinch / dist));
         if (drag.current) drag.current.pinch = dist;
         return;
       }
-      if (drag.current) {
+      if (ps.size === 1 && drag.current) {
+        const d = drag.current;
+        if (d.tap && Math.hypot(p.x - d.x, p.y - d.y) <= 8) return;
+        d.tap = false;
         const dx = p.x - prev.x;
         const dy = p.y - prev.y;
-        drag.current.moved += Math.abs(dx) + Math.abs(dy);
         eng.cam.yaw -= dx * 0.006;
         eng.cam.pitch = Math.max(0.12, Math.min(1.45, eng.cam.pitch + dy * 0.005));
       }
@@ -244,32 +256,46 @@ export function Galaxy({
   };
 
   const onDown = (e: React.PointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    pointers.current.set(e.pointerId, local(e));
-    drag.current = { ...local(e), moved: 0 };
+    if (e.button !== 0) return;
+    clearHover();
+    window.clearTimeout(opening.current);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const ps = pointers.current;
+    const p = local(e);
+    ps.set(e.pointerId, p);
+    if (ps.size === 1) {
+      drag.current = { ...p, tap: true };
+    } else if (drag.current) {
+      // A multi-touch gesture must stay ineligible for tapping until all fingers lift.
+      drag.current.tap = false;
+      const [a, b] = [...ps.values()];
+      drag.current.pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  };
+
+  const onCancel = (e: React.PointerEvent) => {
+    if (!pointers.current.delete(e.pointerId)) return;
+    if (drag.current) drag.current.tap = false;
+    if (!pointers.current.size) drag.current = null;
   };
 
   const onUp = (e: React.PointerEvent) => {
     const eng = engine.current;
     const d = drag.current;
-    pointers.current.delete(e.pointerId);
-    if (pointers.current.size) return;
+    if (!pointers.current.delete(e.pointerId) || pointers.current.size) return;
     drag.current = null;
-    if (!eng || !d || d.moved > 8) return;
+    if (!eng || !d?.tap) return;
     const p = local(e);
-    const i = eng.pick(p.x, p.y, e.pointerType === "mouse" ? 16 : 26);
+    if (Math.hypot(p.x - d.x, p.y - d.y) > 8) return;
+    const i = eng.pick(p.x, p.y, e.pointerType === "mouse" ? 16 : 32);
     if (i < 0) return;
     const ref = atlas.words[i];
-    if (e.pointerType !== "mouse" && hover?.ref.id !== ref.id) {
-      // First tap previews, second tap opens.
-      eng.hover = i;
-      setHover({ ref, x: p.x, y: p.y });
-      if (store.get().settings.sfx) void cue("twinkle");
-      return;
-    }
     eng.flyTo(i);
     if (store.get().settings.sfx) void cue("fly");
-    window.setTimeout(() => openWord(ref.id), 350);
+    // Pick once. A touch loses hover on release, and the star keeps moving.
+    // Let the fly-in and the tap's compatibility click finish before mounting
+    // the sheet, otherwise that same tap can hit its backdrop or controls.
+    opening.current = window.setTimeout(() => openWord(ref.id), 350);
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -304,11 +330,9 @@ export function Galaxy({
         onPointerMove={onMove}
         onPointerDown={onDown}
         onPointerUp={onUp}
-        onPointerCancel={onUp}
-        onPointerLeave={() => {
-          if (engine.current) engine.current.hover = -1;
-          setHover(null);
-        }}
+        onPointerCancel={onCancel}
+        onLostPointerCapture={onCancel}
+        onPointerLeave={clearHover}
         onWheel={onWheel}
         role="img"
         aria-label={`词汇星图：${layout.n} 颗星，已点亮 ${lit} 颗。可拖动旋转、滚动缩放，点击星星打开词条。`}
@@ -404,7 +428,7 @@ export function Galaxy({
           <Share2 size={17} />
         </button>
       </div>
-      <p className="galaxy-hint">拖动旋转 · 滚动缩放 · 点击星星打开词条</p>
+      <p className="galaxy-hint">拖动旋转 · <span className="galaxy-zoom-mouse">滚轮</span><span className="galaxy-zoom-touch">双指</span>缩放 · 轻点星星打开词卡</p>
     </div>
   );
 }
