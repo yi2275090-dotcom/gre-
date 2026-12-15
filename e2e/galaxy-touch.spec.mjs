@@ -17,9 +17,9 @@ try {
   const page = await browser.newPage({
     viewport: { width, height: width <= 360 ? 740 : 844 },
     deviceScaleFactor: 2,
-    isMobile: true,
+    isMobile: !process.env.MOUSE,
     hasTouch: true,
-    reducedMotion: "reduce",
+    reducedMotion: process.env.MOTION ? "no-preference" : "reduce",
     offline: url.startsWith("file:"),
   });
   const errors = [];
@@ -50,25 +50,69 @@ try {
   await page.goto(url + "#/", { waitUntil: "domcontentloaded" });
   await page.locator(".galaxy-panel .btn").tap();
   await ready();
+  await page.waitForFunction(() => {
+    const cv = document.querySelector(".galaxy-full canvas");
+    const r = cv.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === cv;
+  });
+  await canvas.waitFor();
+  await page.waitForTimeout(300);
   assert.match(page.url(), /view=galaxy/);
   console.log("Opened galaxy from Today", width, dataset);
   const box = await canvas.boundingBox();
-  const x = Math.round(box.x + box.width * 0.5),
-    y = Math.round(box.y + box.height * 0.49);
-  const tap = () => page.touchscreen.tap(x, y);
+  // Choose the star-rich band, not the diffuse glow in the center.
+  const x = Math.round(box.x + box.width * 0.5 + box.height * 0.08),
+    y = Math.round(box.y + box.height * (width > 760 ? 0.13 : 0.23));
+  const point = (x, y) => process.env.MOUSE ? page.mouse.click(x, y) : page.touchscreen.tap(x, y);
+  const tap = () => point(x, y);
+  const tip = page.locator(".galaxy-tip");
+  const marker = page.locator(".galaxy-pin");
+  const preview = async () => {
+    await tip.waitFor();
+    await page.waitForTimeout(500);
+    assert.doesNotMatch(page.url(), /[?&]w=/, "A preview must not open a card");
+    assert.equal(await card.count(), 0);
+    const word = await tip.locator("b").innerText();
+    assert.equal(await tip.innerText(), word);
+    const rect = await tip.boundingBox();
+    const star = await marker.boundingBox();
+    assert.ok(rect.x >= box.x && rect.x + rect.width <= box.x + box.width + 1);
+    assert.ok(rect.y >= box.y && rect.y + rect.height <= box.y + box.height + 1);
+    const sx = star.x + star.width / 2, sy = star.y + star.height / 2;
+    assert.ok(Math.min(Math.abs(sy - rect.y), Math.abs(sy - rect.y - rect.height)) < 24);
+    assert.ok(sx >= rect.x - 24 && sx <= rect.x + rect.width + 24);
+    console.log("Preview", word);
+    return word;
+  };
   await tap();
-  await page.waitForTimeout(600);
-  console.log(
-    "Single tap",
-    page.url().split("#")[1],
-    "tip",
-    await page.locator(".galaxy-tip").count(),
-  );
-  assert.match(page.url(), /[?&]w=/, "One tap should select a word");
+  const first = await preview();
+  if (process.env.PIN_SCREEN) await page.screenshot({ path: process.env.PIN_SCREEN });
+  await point(x - box.height * 0.2, y + 8);
+  assert.notEqual(await preview(), first, "Selecting a different star must replace the word");
+  await point(box.x + 22, box.y + 14);
+  await tip.waitFor({ state: "hidden" });
+  assert.equal(await marker.count(), 0);
+  assert.doesNotMatch(page.url(), /[?&]w=/);
+  console.log("Blank tap dismissed word");
+  await tap();
+  const selected = await preview();
+  if (process.env.MOUSE) await tip.click();
+  else await tip.tap();
   await card.waitFor();
-  console.log("Opened word", await card.innerText());
+  assert.equal(await card.innerText(), selected);
+  console.log("Opened from word", selected);
   const close = () =>
     page.getByRole("button", { name: "关闭", exact: true }).first().tap();
+  await close();
+  await card.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "回到全景", exact: true }).tap();
+  await page.waitForTimeout(1800);
+  await tap();
+  const repeated = await preview();
+  await tap();
+  await card.waitFor();
+  assert.equal(await card.innerText(), repeated);
+  console.log("Opened from same star", repeated);
   await close();
   await card.waitFor({ state: "hidden" });
   const client = await page.context().newCDPSession(page);
@@ -92,10 +136,7 @@ try {
     /[?&]w=/,
     "Drag, pinch or cancel must not open a card",
   );
-  await tap();
-  await card.waitFor();
-  await close();
-  await card.waitFor({ state: "hidden" });
+  assert.equal(await tip.count(), 0);
   await page.getByRole("button", { name: "回到全景", exact: true }).tap();
   await page.getByRole("button", { name: "星图视图", exact: true }).tap();
   await page.locator(".search input").first().fill("pertinent");

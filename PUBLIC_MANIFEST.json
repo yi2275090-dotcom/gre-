@@ -1,6 +1,6 @@
 {
 "files": 37860,
-"bytes": 752406398,
+"bytes": 752412652,
 "items": [
 {
 "path": ".github/ISSUE_TEMPLATE/bug_report.yml",
@@ -74,8 +74,8 @@
 },
 {
 "path": "GRE\u7248\u8bf4\u660e.md",
-"bytes": 8225,
-"sha256": "e9bb80be17920f32fef9908963c389ed1faec38ab1312c908648f88d921f7670"
+"bytes": 8330,
+"sha256": "5f239d2c4ed64b7ee25bc4420306280058e44747fda630600b312f23042523ff"
 },
 {
 "path": "LICENSE",
@@ -99,8 +99,8 @@
 },
 {
 "path": "README.md",
-"bytes": 3537,
-"sha256": "165ea00f8dfbd38fd4b9c722768eb12c51d81ba574e8119062ce9acdb033b4aa"
+"bytes": 3618,
+"sha256": "14a77ac844bb062121d46180e1cf5b9a11aba0550a86a07675230f114264af76"
 },
 {
 "path": "README.upstream.md",
@@ -194,8 +194,8 @@
 },
 {
 "path": "e2e/galaxy-touch.spec.mjs",
-"bytes": 3712,
-"sha256": "c8c0afe94cba2dc085e8dc1f4f66a082b154b7d40a3d8e6973a822fdd3debaf4"
+"bytes": 5891,
+"sha256": "f71125aa23e44daf5bc55057bb36f5f5c9132613ab775cbe3c73ca34e525f082"
 },
 {
 "path": "e2e/smoke.spec.mjs",
@@ -188914,13 +188914,13 @@
 },
 {
 "path": "src/galaxy/Galaxy.tsx",
-"bytes": 15588,
-"sha256": "92d1a2818a5aa8f91a95d290145d96245d4fa400357f8725723d9f8144c86658"
+"bytes": 17749,
+"sha256": "1225f3e1a7c39ed25c20f7d91d8026ca89dcd189c8d971c785bc28d0242230b6"
 },
 {
 "path": "src/galaxy/engine.ts",
-"bytes": 20895,
-"sha256": "fbc153d9b714536889cd4d53fd1397acd2b44676e0930bcac6ed20a01f414c3e"
+"bytes": 21041,
+"sha256": "95edb7468869b438a95c288b204d747ac7504296b32fa4e83539f1603e89da23"
 },
 {
 "path": "src/galaxy/layout.ts",
@@ -189149,8 +189149,8 @@
 },
 {
 "path": "src/styles/app.css",
-"bytes": 84317,
-"sha256": "0fa4b5b51bb4441a26854107af9177a073535cbe5017c6d70d89777f4777d657"
+"bytes": 84453,
+"sha256": "d98a52b18a0b6193d195679420daed0472c0c3b3e3e7ebe43a177871e180ce6c"
 },
 {
 "path": "src/styles/fonts.css",
@@ -189299,8 +189299,8 @@
 },
 {
 "path": "\u8bcd\u5149GRE.html",
-"bytes": 31498966,
-"sha256": "de33fd80053ea5e6b18b22de4282c43f7aea1c79c730bc9690dd15e074ac4bd3"
+"bytes": 31500412,
+"sha256": "a0a36119872cae07994675ca20eef7e414d8297f125fbd9b697ba3292b721790"
 }
 ]
 }

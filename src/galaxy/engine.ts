@@ -232,6 +232,8 @@ export class GalaxyEngine {
   private h = 1;
   private dpr = 1;
   hover = -1;
+  // Keep the selected star under its label without pausing the star effects.
+  cameraPinned = false;
   autoRotate: number;
   onFrame?: () => void;
 
@@ -527,8 +529,8 @@ export class GalaxyEngine {
     this.last = now;
     const t = (now - this.t0) / 1000;
     const intro = Math.min(1, (now - this.introStart) / 2600);
-    if (!this.opts.reducedMotion) this.cam.yaw += this.autoRotate * dt;
-    if (this.goal) {
+    if (!this.cameraPinned && !this.opts.reducedMotion) this.cam.yaw += this.autoRotate * dt;
+    if (!this.cameraPinned && this.goal) {
       const g = this.goal as Record<string, number>;
       const c = this.cam as unknown as Record<string, number>;
       let done = true;

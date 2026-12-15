@@ -3872,45 +3872,43 @@ a:hover .mark-needle,
   transition: opacity 0.4s;
   will-change: transform;
 }
+.galaxy-pin {
+  position: absolute;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 1.5px solid #ffda8f;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff5cf 0 2px, transparent 3px);
+  box-shadow: 0 0 12px #f8bc6080, inset 0 0 7px #ffc57252;
+}
 .galaxy-tip {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px 8px 8px;
-  border-radius: 18px;
-  background: rgba(20, 25, 44, 0.78);
-  border: 1px solid rgba(243, 236, 223, 0.14);
+  width: max-content;
+  max-width: min(300px, calc(100% - 74px));
+  min-height: 44px;
+  min-width: 52px;
+  padding: 7px 16px;
+  border-radius: 15px;
+  background: rgba(20, 25, 44, 0.94);
+  border: 1px solid rgba(255, 218, 143, 0.62);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.8);
-  color: #f3ecdf;
-  text-align: left;
+  color: #ffe2a8;
+  text-align: center;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
   animation: sheet-pop 0.2s var(--ease);
-  max-width: 260px;
-}
-.galaxy-tip .illo {
-  width: 56px;
-  flex: none;
-  border-radius: 12px;
-}
-.galaxy-tip span {
-  display: grid;
-  min-width: 0;
 }
 .galaxy-tip b {
-  font: 600 19px var(--serif);
+  font: 600 20px/1.2 var(--serif);
   font-variation-settings: "opsz" 30;
-}
-.galaxy-tip small {
-  font-size: 12.5px;
-  color: rgba(243, 236, 223, 0.65);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .galaxy-hud {
   position: absolute;

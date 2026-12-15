@@ -1,12 +1,10 @@
 import { Crosshair, Minus, Plus, RotateCcw, Share2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
-import type { WordRef } from "../atlas/types";
 import { openWord } from "../lib/router";
 import { cue, playFile } from "../lib/sound";
 import { isMastered } from "../store/srs";
 import { store, useBookProgress } from "../store/store";
-import { Illustration } from "../ui/Illustration";
 import { detectQuality, GalaxyEngine } from "./engine";
 import { layoutGalaxy, TOPIC_COLORS, type GalaxyLayout } from "./layout";
 import { shareGalaxy } from "./share";
@@ -66,7 +64,17 @@ export function Galaxy({
   const labels = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
   const syncRunRef = useRef<(() => void) | null>(null);
-  const [hover, setHover] = useState<{ ref: WordRef; x: number; y: number } | null>(null);
+  const [pin, setPin] = useState<{ index: number; x: number; y: number } | null>(null);
+  const label = useRef<HTMLButtonElement>(null);
+  const labelPressed = useRef(false);
+  const dismiss = useCallback(() => {
+    const eng = engine.current;
+    if (eng) {
+      eng.cameraPinned = false;
+      eng.hover = -1;
+    }
+    setPin(null);
+  }, []);
   const [fallback, setFallback] = useState(false);
   const highlightSet = useMemo(() => new Set(highlight ?? []), [highlight]);
 
@@ -87,7 +95,10 @@ export function Galaxy({
     setFallback(!eng.webgl);
     eng.resize();
     if (mode === "mini") eng.cam.dist = eng.baseDist() * 1.1;
-    const ro = new ResizeObserver(() => eng.resize());
+    const ro = new ResizeObserver(() => {
+      if (eng.cameraPinned) dismiss();
+      eng.resize();
+    });
     ro.observe(cv);
     // Only animate while in viewport, tab is visible, and not paused.
     let inView = false;
@@ -106,12 +117,13 @@ export function Galaxy({
       eng.onFrame = () => {
         const box = labels.current;
         if (!box) return;
+        const selected = eng.cameraPinned ? eng.starScreen(eng.hover) : null;
         const kids = box.children as HTMLCollectionOf<HTMLElement>;
         layout.topicCenters.forEach(([x, y, z], t) => {
           const el = kids[t];
           const p = eng.toScreen(x, y, z);
           if (!el) return;
-          if (!p) {
+          if (!p || (selected && Math.abs(selected.x - p.x) < 34 && Math.abs(selected.y - p.y) < 20)) {
             el.style.opacity = "0";
             return;
           }
@@ -128,7 +140,7 @@ export function Galaxy({
       eng.destroy();
       engine.current = null;
     };
-  }, [layout, mode]);
+  }, [layout, mode, dismiss]);
 
   // Brightness follows memory state; in ignite mode today's stars start dark.
   useEffect(() => {
@@ -164,13 +176,14 @@ export function Galaxy({
   }, [ignite, highlightSet, layout]);
 
   useEffect(() => {
+    dismiss();
     if (!focus) return;
     const i = layout.index.get(focus);
     if (i !== undefined) {
       engine.current?.flyTo(i);
       if (store.get().settings.sfx) void cue("fly");
     }
-  }, [focus, layout]);
+  }, [focus, layout, dismiss]);
 
   // First visit to the full galaxy: one quiet sentence explaining what it is.
   useEffect(() => {
@@ -189,17 +202,38 @@ export function Galaxy({
   const drag = useRef<{ x: number; y: number; tap: boolean; pinch?: number } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const lastTwinkle = useRef(0);
-  const dwell = useRef(0);
-  const opening = useRef(0);
-  useEffect(() => () => {
-    window.clearTimeout(dwell.current);
-    window.clearTimeout(opening.current);
-  }, []);
+  useLayoutEffect(() => {
+    const button = label.current;
+    const cv = canvas.current;
+    if (!pin || !button || !cv) return;
+    // Anchor to the projected star, not to the finger. Keep the word inside the map.
+    const w = button.offsetWidth;
+    const h = button.offsetHeight;
+    const hud = cv.parentElement?.querySelector<HTMLElement>(".galaxy-hud");
+    const avoidHud = hud && pin.x - w / 2 < hud.offsetLeft + hud.offsetWidth + 8;
+    const minTop = avoidHud ? hud.offsetTop + hud.offsetHeight + 8 : 8;
+    const top = pin.y - h - 16 >= minTop ? pin.y - h - 16 : pin.y + 16;
+    const controls = cv.parentElement?.querySelector<HTMLElement>(".galaxy-controls");
+    const right = controls && top < controls.offsetTop + controls.offsetHeight
+      ? controls.offsetLeft - 8 : cv.clientWidth - 8;
+    button.style.left = Math.max(8, Math.min(pin.x - w / 2, right - w)) + "px";
+    button.style.top = top + "px";
+  }, [pin]);
 
-  const clearHover = () => {
-    window.clearTimeout(dwell.current);
-    if (engine.current) engine.current.hover = -1;
-    setHover(null);
+  useEffect(() => {
+    if (!pin) return;
+    const outside = (e: PointerEvent) => {
+      if (e.target !== canvas.current && !label.current?.contains(e.target as Node)) dismiss();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [pin, dismiss]);
+
+  const showEntry = (i: number) => {
+    dismiss();
+    engine.current?.flyTo(i);
+    if (store.get().settings.sfx) void cue("fly");
+    openWord(atlas.words[i].id);
   };
 
   const local = (e: { clientX: number; clientY: number }) => {
@@ -225,6 +259,7 @@ export function Galaxy({
       if (ps.size === 1 && drag.current) {
         const d = drag.current;
         if (d.tap && Math.hypot(p.x - d.x, p.y - d.y) <= 8) return;
+        if (d.tap) dismiss();
         d.tap = false;
         const dx = p.x - prev.x;
         const dy = p.y - prev.y;
@@ -233,32 +268,12 @@ export function Galaxy({
       }
       return;
     }
-    if (e.pointerType !== "mouse") return;
-    // Only reveal a star once the cursor rests on it, so sweeping across the
-    // galaxy doesn't flicker through dozens of cards (and sounds).
-    const i = eng.pick(p.x, p.y);
-    eng.hover = i;
-    window.clearTimeout(dwell.current);
-    if (i < 0) {
-      dwell.current = window.setTimeout(() => setHover(null), 260);
-      return;
-    }
-    const ref = atlas.words[i];
-    if (hover?.ref.id === ref.id) return;
-    dwell.current = window.setTimeout(() => {
-      setHover({ ref, x: p.x, y: p.y });
-      const now = performance.now();
-      if (store.get().settings.sfx && now - lastTwinkle.current > 400) {
-        lastTwinkle.current = now;
-        void cue("twinkle");
-      }
-    }, 120);
+    if (e.pointerType === "mouse" && !eng.cameraPinned) eng.hover = eng.pick(p.x, p.y);
   };
 
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    clearHover();
-    window.clearTimeout(opening.current);
+    labelPressed.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
     const ps = pointers.current;
     const p = local(e);
@@ -267,6 +282,7 @@ export function Galaxy({
       drag.current = { ...p, tap: true };
     } else if (drag.current) {
       // A multi-touch gesture must stay ineligible for tapping until all fingers lift.
+      dismiss();
       drag.current.tap = false;
       const [a, b] = [...ps.values()];
       drag.current.pinch = Math.hypot(a.x - b.x, a.y - b.y);
@@ -287,20 +303,36 @@ export function Galaxy({
     if (!eng || !d?.tap) return;
     const p = local(e);
     if (Math.hypot(p.x - d.x, p.y - d.y) > 8) return;
-    const i = eng.pick(p.x, p.y, e.pointerType === "mouse" ? 16 : 32);
-    if (i < 0) return;
-    const ref = atlas.words[i];
-    eng.flyTo(i);
-    if (store.get().settings.sfx) void cue("fly");
-    // Pick once. A touch loses hover on release, and the star keeps moving.
-    // Let the fly-in and the tap's compatibility click finish before mounting
-    // the sheet, otherwise that same tap can hit its backdrop or controls.
-    opening.current = window.setTimeout(() => openWord(ref.id), 350);
+    const mouse = e.pointerType === "mouse";
+    // A second tap on the marked star should still hit it in a dense cluster.
+    if (pin && Math.hypot(p.x - pin.x, p.y - pin.y) <= (mouse ? 5 : 10)) {
+      showEntry(pin.index);
+      return;
+    }
+    const i = eng.pick(p.x, p.y, mouse ? 8 : 14);
+    if (i < 0) {
+      dismiss();
+      return;
+    }
+    if (pin?.index === i) {
+      showEntry(i);
+      return;
+    }
+    const star = eng.starScreen(i);
+    eng.cameraPinned = true;
+    eng.hover = i;
+    setPin({ index: i, x: star.x, y: star.y });
+    const now = performance.now();
+    if (store.get().settings.sfx && now - lastTwinkle.current > 400) {
+      lastTwinkle.current = now;
+      void cue("twinkle");
+    }
   };
 
   const onWheel = (e: React.WheelEvent) => {
     const eng = engine.current;
     if (!eng) return;
+    dismiss();
     eng.cam.dist = clampDist(eng.cam.dist * Math.exp(e.deltaY * 0.0012));
   };
 
@@ -332,14 +364,19 @@ export function Galaxy({
         onPointerUp={onUp}
         onPointerCancel={onCancel}
         onLostPointerCapture={onCancel}
-        onPointerLeave={clearHover}
+        onPointerLeave={() => {
+          const eng = engine.current;
+          if (eng && !eng.cameraPinned) eng.hover = -1;
+        }}
         onWheel={onWheel}
         role="img"
-        aria-label={`词汇星图：${layout.n} 颗星，已点亮 ${lit} 颗。可拖动旋转、滚动缩放，点击星星打开词条。`}
+        aria-label={`词汇星图：${layout.n} 颗星，已点亮 ${lit} 颗。点星星显示单词，再点单词或同一颗星查看词条，点空白处收起。`}
         tabIndex={0}
         onKeyDown={(e) => {
           const eng = engine.current;
           if (!eng) return;
+          if (pin && e.key === "Enter") showEntry(pin.index);
+          if (e.key === "Escape" || e.key.startsWith("Arrow") || ["+", "=", "-"].includes(e.key)) dismiss();
           if (e.key === "ArrowLeft") eng.cam.yaw -= 0.12;
           if (e.key === "ArrowRight") eng.cam.yaw += 0.12;
           if (e.key === "ArrowUp") eng.cam.pitch = Math.min(1.45, eng.cam.pitch + 0.08);
@@ -355,18 +392,32 @@ export function Galaxy({
           </span>
         ))}
       </div>
-      {hover && (
-        <button
-          className="galaxy-tip"
-          style={{ transform: `translate(${Math.min(hover.x + 18, (canvas.current?.clientWidth ?? 0) - 260)}px, ${Math.max(8, hover.y - 46)}px)` }}
-          onClick={() => openWord(hover.ref.id)}
-        >
-          <Illustration src={atlas.img(hover.ref, "thumb")} word={hover.ref.word} topic={hover.ref.topic} />
-          <span>
-            <b lang="en">{hover.ref.word}</b>
-            <small>{hover.ref.zh}</small>
-          </span>
-        </button>
+      {pin && atlas.words[pin.index] && (
+        <>
+          <span aria-hidden="true" className="galaxy-pin" style={{ left: pin.x, top: pin.y }} />
+          <button
+            type="button"
+            ref={label}
+            className="galaxy-tip"
+            aria-label={`查看 ${atlas.words[pin.index].word} 的详细词条`}
+            onPointerDown={() => { labelPressed.current = true; }}
+            onPointerCancel={() => { labelPressed.current = false; }}
+            onClick={(e) => {
+              // A touch can synthesize a click on the label it just revealed.
+              // Only accept a fresh press on the label or a keyboard activation.
+              if (labelPressed.current || e.detail === 0) showEntry(pin.index);
+              labelPressed.current = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                dismiss();
+                canvas.current?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <b lang="en">{atlas.words[pin.index].word}</b>
+          </button>
+        </>
       )}
       <div className="galaxy-hud">
         <p>
@@ -387,7 +438,7 @@ export function Galaxy({
           </li>
         </ul>
       </div>
-      <div className="galaxy-controls">
+      <div className="galaxy-controls" onClickCapture={dismiss}>
         <button className="icon-btn" onClick={() => engine.current && (engine.current.cam.dist = clampDist(engine.current.cam.dist * 0.8))} aria-label="放大">
           <Plus size={18} />
         </button>
@@ -428,7 +479,9 @@ export function Galaxy({
           <Share2 size={17} />
         </button>
       </div>
-      <p className="galaxy-hint">拖动旋转 · <span className="galaxy-zoom-mouse">滚轮</span><span className="galaxy-zoom-touch">双指</span>缩放 · 轻点星星打开词卡</p>
+      <p className="galaxy-hint">
+        {pin ? "再点单词或星星看词条 · 点空白处收起" : <>拖动旋转 · <span className="galaxy-zoom-mouse">滚轮</span><span className="galaxy-zoom-touch">双指</span>缩放 · 点星星看单词</>}
+      </p>
     </div>
   );
 }
